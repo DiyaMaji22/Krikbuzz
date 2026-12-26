@@ -1,0 +1,50 @@
+services:
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  app1:
+    build: .
+    ports:
+      - "3000:3000"
+    environment: &app-env
+      PORT: "3000"
+      DB_PATH: /data/krikbuzz.db
+      REDIS_URL: redis://redis:6379
+      SIMULATOR: "on"
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env or environment}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      LLM_URL: ${LLM_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@example.com}
+    volumes:
+      - krikbuzz-data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+
+  app2:
+    build: .
+    ports:
+      - "3001:3000"
+    environment:
+      <<: *app-env
+      SIMULATOR: "off"
+    volumes:
+      - krikbuzz-data:/data
+    depends_on:
+      redis:
+        condition: service_healthy
+      app1:
+        condition: service_healthy
+
+volumes:
+  krikbuzz-data:
