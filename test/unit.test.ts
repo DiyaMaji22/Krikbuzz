@@ -1,0 +1,89 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createRateLimiter } from "../src/rateLimit";
+import { bucketOf, chaseStatus, isInningsOver, pointsFor } from "../src/scoring";
+
+test("bucket boundaries and points", () => {
+  assert.deepEqual([0, 5, 6, 10, 11].map(bucketOf), [0, 0, 1, 1, 2]);
+  assert.deepEqual([0, 1, 2].map((guess) => pointsFor(guess, 0)), [10, 3, 0]);
+});
+
+test("rate limit window slides", () => {
+  let time = 0;
+  const allow = createRateLimiter(5, 10_000, () => time);
+  for (let i = 0; i < 5; i++) assert.equal(allow("fan"), true);
+  assert.equal(allow("fan"), false);
+  time = 10_000;
+  assert.equal(allow("fan"), true);
+});
+
+test("chaseStatus and isInningsOver cover endings and singular units", () => {
+  assert.equal(isInningsOver({ totalRuns: 10, totalWickets: 2, totalLegal: 6, target: null }), false);
+  assert.equal(chaseStatus({ totalRuns: 10, totalWickets: 2, totalLegal: 6, target: null }), null);
+  assert.equal(isInningsOver({ totalRuns: 150, totalWickets: 3, totalLegal: 120, target: null }), true);
+  assert.equal(isInningsOver({ totalRuns: 50, totalWickets: 10, totalLegal: 40, target: null }), true);
+
+  assert.equal(isInningsOver({ totalRuns: 102, totalWickets: 4, totalLegal: 119, target: 103 }), false);
+  assert.equal(chaseStatus({ totalRuns: 102, totalWickets: 4, totalLegal: 119, target: 103 }), "Punjab Panthers need 1 run from 1 ball");
+  assert.equal(chaseStatus({ totalRuns: 100, totalWickets: 4, totalLegal: 118, target: 103 }), "Punjab Panthers need 3 runs from 2 balls");
+
+  assert.equal(isInningsOver({ totalRuns: 103, totalWickets: 9, totalLegal: 100, target: 103 }), true);
+  assert.equal(chaseStatus({ totalRuns: 103, totalWickets: 9, totalLegal: 100, target: 103 }), "Punjab Panthers won by 1 wicket");
+  assert.equal(chaseStatus({ totalRuns: 103, totalWickets: 7, totalLegal: 100, target: 103 }), "Punjab Panthers won by 3 wickets");
+
+  assert.equal(isInningsOver({ totalRuns: 102, totalWickets: 4, totalLegal: 120, target: 103 }), true);
+  assert.equal(chaseStatus({ totalRuns: 102, totalWickets: 4, totalLegal: 120, target: 103 }), "Match tied");
+
+  assert.equal(chaseStatus({ totalRuns: 101, totalWickets: 5, totalLegal: 120, target: 103 }), "Mumbai Meteors won by 1 run");
+  assert.equal(isInningsOver({ totalRuns: 80, totalWickets: 10, totalLegal: 90, target: 100 }), true);
+  assert.equal(chaseStatus({ totalRuns: 80, totalWickets: 10, totalLegal: 90, target: 100 }), "Mumbai Meteors won by 19 runs");
+});
+
+test("stats.answer covers all intents, refusals, regex escaping, and summary guards", async () => {
+  process.env.DB_PATH = ":memory:";
+  const { db } = await import("../src/db.js");
+  const { answer, latestSummary, summarize } = await import("../src/stats.js");
+  type InsertedBall = import("../src/db.js").Ball;
+
+  const insert = db.prepare(`INSERT INTO balls(matchId,cycle,innings,overNo,ballNo,batter,bowler,batterRuns,runs,extra,wicket,
+    totalRuns,totalWickets,totalLegal,target) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`);
+  const rows: [number, number, string, string, number, number, string | null, number, number, number, number][] = [
+    [1, 1, "Arjun", "Ravi", 1, 1, null, 0, 1, 0, 1],
+    [1, 2, "Dev", "Ravi", 4, 4, null, 0, 5, 0, 2],
+    [1, 3, "Dev", "Ravi", 0, 0, null, 1, 5, 1, 3],
+    [1, 4, "A.B", "Ravi", 0, 0, null, 0, 5, 1, 4],
+    [1, 5, "A.B", "Ravi", 1, 1, null, 0, 6, 1, 5],
+    [1, 6, "Arjun", "Ravi", 0, 0, null, 0, 6, 1, 6],
+    [2, 1, "Arjun", "Karan", 6, 6, null, 0, 12, 1, 7],
+    [2, 2, "Arjun", "Karan", 0, 0, null, 0, 12, 1, 8],
+  ];
+  for (const row of rows) insert.run("demo", 1, 1, ...row, null);
+  const all = db.prepare(`SELECT *, overNo AS "over" FROM balls WHERE matchId='demo' ORDER BY seq`).all() as unknown as InsertedBall[];
+  const latest = all.at(-1)!;
+  const refusal = "I can't answer that from the current innings data.";
+
+  assert.equal(answer("demo", "score", "score?"), "12/1 after 1.2 overs, run rate 9.");
+  assert.equal(answer("demo", "run_rate", "run rate?"), "The current run rate is 9.");
+  assert.equal(answer("demo", "partnership", "partnership?"), "The current partnership is worth 7 runs.");
+  assert.equal(answer("demo", "player", "How is Arjun doing?"), "Arjun: 7 runs from 4 balls.");
+  assert.equal(answer("demo", "player", "How is Karan doing?"), "Karan: 0 wickets for 6 runs.");
+  assert.equal(answer("demo", "player", "How is A.B doing?"), "A.B: 1 runs from 2 balls.");
+  assert.equal(answer("demo", "player", "How is AXB doing?"), refusal);
+  assert.equal(answer("demo", "player", "How is Sachin doing?"), refusal);
+  assert.equal(answer("demo", "top_scorer", "top scorer?"), "Top scorer this innings: Arjun with 7 runs.");
+  assert.equal(answer("demo", "top_wicket_taker", "most wickets?"), "Most wickets this innings: Ravi with 1 wicket.");
+  assert.equal(answer("demo", "last_over", "last over?"), "Over 1 went for 6 runs.");
+  assert.equal(answer("demo", "unknown", "who wins?"), refusal);
+
+  const summary = await summarize(latest, false);
+  assert.equal(summary.applied, true);
+  assert.equal(summary.headline, "Innings 1 complete: 12/1");
+  assert.deepEqual(summary.highlights, [
+    "Top scorer: Arjun with 7 runs",
+    "Most wickets: Ravi with 1 wicket",
+    "Biggest over: over 1, 6 runs",
+  ]);
+  const stale = await summarize(all[0], false);
+  assert.equal(stale.applied, false);
+  assert.equal(latestSummary("demo")?.headline, "Innings 1 complete: 12/1");
+});
