@@ -1,0 +1,268 @@
+@import "tailwindcss";
+
+/* ═══════════════════════════════════════════════════════════════════════
+   SWAPPABLE THEMES — change <html data-theme="..."> to flip the whole UI.
+   Themes: "obsidian-silver" (default), "alabaster-silver", "sky-daylight".
+   ═══════════════════════════════════════════════════════════════════════ */
+
+:root,
+[data-theme="obsidian-silver"] {
+  color-scheme: dark;
+  --t-canvas: #050506;
+  --t-canvas-elevated: #0d0d0f;
+  --t-surface: rgba(18, 18, 20, 0.82);
+  --t-surface-strong: #17171a;
+  --t-surface-inset: rgba(9, 9, 11, 0.78);
+  --t-line: rgba(244, 244, 245, 0.11);
+  --t-line-strong: rgba(244, 244, 245, 0.24);
+
+  --t-ink: #fafafa;
+  --t-ink-muted: #b4b4bc;
+  --t-ink-dim: #85858e;
+
+  /* Pure monochrome triad: brushed silver · crisp chrome white · graphite */
+  --t-brand: #d4d4d8;
+  --t-brand-deep: #71717a;
+  --t-brand-soft: rgba(228, 228, 231, 0.12);
+  --t-brand-ink: #09090b;
+
+  --t-complement: #f4f4f5;
+  --t-complement-bright: #e4e4e7;
+  --t-complement-soft: rgba(255, 255, 255, 0.08);
+  --t-complement-ink: #09090b;
+
+  --t-focus: #ffffff;
+  --t-focus-text: #ffffff;
+  --t-focus-soft: rgba(255, 255, 255, 0.12);
+  --t-focus-ink: #09090b;
+  --t-score-from: #ffffff;
+  --t-score-to: #a1a1aa;
+
+  /* Delivery semantics (pure black/silver/white/gray hierarchy) */
+  --t-dot: rgba(113, 113, 122, 0.28);
+  --t-run: #d4d4d8;
+  --t-four: #d4d4d8;
+  --t-six: #ffffff;
+  --t-wicket: #27272a;
+  --t-wicket-soft: rgba(244, 244, 245, 0.1);
+  --t-extra: #a1a1aa;
+  --t-extra-soft: rgba(161, 161, 170, 0.14);
+  --t-success: #e4e4e7;
+
+  --t-backdrop-1: rgba(255, 255, 255, 0.09);
+  --t-backdrop-2: rgba(161, 161, 170, 0.08);
+  --t-backdrop-3: rgba(212, 212, 216, 0.05);
+  --t-shadow-card: 0 24px 64px rgba(0, 0, 0, 0.78), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  --t-glow-brand: 0 0 24px rgba(212, 212, 216, 0.24);
+  --t-glow-focus: 0 0 32px rgba(255, 255, 255, 0.28);
+  --t-glow-complement: 0 0 24px rgba(244, 244, 245, 0.2);
+  --t-glow-wicket: 0 0 26px rgba(255, 255, 255, 0.2);
+}
+
+[data-theme="alabaster-silver"] {
+  color-scheme: light;
+  --t-canvas: #f4f4f5;
+  --t-canvas-elevated: #ececef;
+  --t-surface: rgba(255, 255, 255, 0.9);
+  --t-surface-strong: #ffffff;
+  --t-surface-inset: rgba(24, 24, 27, 0.05);
+  --t-line: rgba(24, 24, 27, 0.1);
+  --t-line-strong: rgba(24, 24, 27, 0.22);
+
+  --t-ink: #09090b;
+  --t-ink-muted: #52525b;
+  --t-ink-dim: #5c5c66;
+
+  --t-brand: #27272a;
+  --t-brand-deep: #52525b;
+  --t-brand-soft: rgba(24, 24, 27, 0.07);
+  --t-brand-ink: #ffffff;
+
+  --t-complement: #18181b;
+  --t-complement-bright: #3f3f46;
+  --t-complement-soft: rgba(24, 24, 27, 0.06);
+  --t-complement-ink: #ffffff;
+
+  --t-focus: #09090b;
+  --t-focus-text: #09090b;
+  --t-focus-soft: rgba(24, 24, 27, 0.08);
+  --t-focus-ink: #ffffff;
+  --t-score-from: #09090b;
+  --t-score-to: #52525b;
+
+  --t-dot: rgba(24, 24, 27, 0.16);
+  --t-run: #52525b;
+  --t-four: #3f3f46;
+  --t-six: #09090b;
+  --t-wicket: #18181b;
+  --t-wicket-soft: rgba(24, 24, 27, 0.09);
+  --t-extra: #71717a;
+  --t-extra-soft: rgba(113, 113, 122, 0.14);
+  --t-success: #27272a;
+
+  --t-backdrop-1: rgba(255, 255, 255, 0.9);
+  --t-backdrop-2: rgba(161, 161, 170, 0.24);
+  --t-backdrop-3: rgba(212, 212, 216, 0.22);
+  --t-shadow-card: 0 18px 42px rgba(9, 9, 11, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --t-glow-brand: 0 8px 20px rgba(9, 9, 11, 0.12);
+  --t-glow-focus: 0 8px 22px rgba(9, 9, 11, 0.16);
+  --t-glow-complement: 0 8px 20px rgba(9, 9, 11, 0.14);
+  --t-glow-wicket: 0 8px 20px rgba(9, 9, 11, 0.18);
+}
+
+/* Alternate Theme: Sky Daylight — airy stadium day-match */
+[data-theme="sky-daylight"] {
+  color-scheme: light;
+  --t-canvas: #ebf6ff;
+  --t-canvas-elevated: #dff0ff;
+  --t-surface: rgba(255, 255, 255, 0.86);
+  --t-surface-strong: #ffffff;
+  --t-surface-inset: rgba(14, 165, 233, 0.07);
+  --t-line: rgba(2, 132, 199, 0.16);
+  --t-line-strong: rgba(2, 132, 199, 0.32);
+
+  --t-ink: #072238;
+  --t-ink-muted: #2f5b7d;
+  --t-ink-dim: #416684;
+
+  --t-brand: #0369a1;
+  --t-brand-deep: #075985;
+  --t-brand-soft: rgba(2, 132, 199, 0.12);
+  --t-brand-ink: #ffffff;
+
+  --t-complement: #c2410c;
+  --t-complement-bright: #9a3412;
+  --t-complement-soft: rgba(249, 115, 22, 0.13);
+  --t-complement-ink: #ffffff;
+
+  --t-focus: #84cc16;
+  --t-focus-text: #3f6212;
+  --t-focus-soft: rgba(132, 204, 22, 0.2);
+  --t-focus-ink: #0f2400;
+  --t-score-from: #0284c7;
+  --t-score-to: #ea580c;
+
+  --t-dot: rgba(7, 34, 56, 0.15);
+  --t-run: #0284c7;
+  --t-four: #0369a1;
+  --t-six: #ea580c;
+  --t-wicket: #be123c;
+  --t-wicket-soft: rgba(190, 18, 60, 0.11);
+  --t-extra: #b45309;
+  --t-extra-soft: rgba(180, 83, 9, 0.14);
+  --t-success: #0f766e;
+
+  --t-backdrop-1: rgba(56, 189, 248, 0.32);
+  --t-backdrop-2: rgba(251, 146, 60, 0.18);
+  --t-backdrop-3: rgba(163, 230, 53, 0.16);
+  --t-shadow-card: 0 18px 42px rgba(2, 46, 82, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --t-glow-brand: 0 10px 24px rgba(2, 132, 199, 0.25);
+  --t-glow-focus: 0 10px 24px rgba(132, 204, 22, 0.3);
+  --t-glow-complement: 0 10px 24px rgba(194, 65, 12, 0.28);
+  --t-glow-wicket: 0 10px 24px rgba(190, 18, 60, 0.28);
+}
+
+/* Wire theme CSS variables directly into Tailwind v4 utilities */
+@theme inline {
+  --color-canvas: var(--t-canvas);
+  --color-canvas-elevated: var(--t-canvas-elevated);
+  --color-surface: var(--t-surface);
+  --color-surface-strong: var(--t-surface-strong);
+  --color-surface-inset: var(--t-surface-inset);
+  --color-line: var(--t-line);
+  --color-line-strong: var(--t-line-strong);
+  --color-ink: var(--t-ink);
+  --color-ink-muted: var(--t-ink-muted);
+  --color-ink-dim: var(--t-ink-dim);
+
+  --color-brand: var(--t-brand);
+  --color-brand-deep: var(--t-brand-deep);
+  --color-brand-soft: var(--t-brand-soft);
+  --color-brand-ink: var(--t-brand-ink);
+
+  --color-complement: var(--t-complement);
+  --color-complement-bright: var(--t-complement-bright);
+  --color-complement-soft: var(--t-complement-soft);
+  --color-complement-ink: var(--t-complement-ink);
+
+  --color-focus: var(--t-focus);
+  --color-focus-text: var(--t-focus-text);
+  --color-focus-soft: var(--t-focus-soft);
+  --color-focus-ink: var(--t-focus-ink);
+
+  --color-dot: var(--t-dot);
+  --color-run: var(--t-run);
+  --color-four: var(--t-four);
+  --color-six: var(--t-six);
+  --color-wicket: var(--t-wicket);
+  --color-wicket-soft: var(--t-wicket-soft);
+  --color-extra: var(--t-extra);
+  --color-extra-soft: var(--t-extra-soft);
+  --color-success: var(--t-success);
+
+  --shadow-card: var(--t-shadow-card);
+  --shadow-glow-brand: var(--t-glow-brand);
+  --shadow-glow-focus: var(--t-glow-focus);
+  --shadow-glow-complement: var(--t-glow-complement);
+  --shadow-glow-wicket: var(--t-glow-wicket);
+
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+@layer base {
+  html,
+  body {
+    min-height: 100%;
+    background-color: var(--t-canvas);
+    color: var(--t-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    background-image:
+      radial-gradient(ellipse 80% 48% at 18% -10%, var(--t-backdrop-1), transparent 62%),
+      radial-gradient(ellipse 56% 42% at 92% 4%, var(--t-backdrop-2), transparent 58%),
+      radial-gradient(ellipse 46% 36% at 52% 96%, var(--t-backdrop-3), transparent 60%);
+    background-attachment: fixed;
+    overflow-x: clip;
+  }
+
+  @media (max-width: 920px) {
+    body {
+      background-attachment: scroll;
+    }
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+.score-gradient {
+  background: linear-gradient(180deg, var(--t-score-from) 15%, var(--t-score-to) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 0 22px var(--t-focus-soft));
+}
+
+.hero-pitch-grid {
+  background-image:
+    linear-gradient(90deg, transparent 49.7%, var(--t-line) 50%, transparent 50.3%),
+    repeating-linear-gradient(0deg, transparent, transparent 22px, var(--t-line) 22px, var(--t-line) 22.5px);
+}
+
+.thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--t-line-strong) transparent;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
