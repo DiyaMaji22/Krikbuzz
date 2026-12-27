@@ -6,12 +6,10 @@ export const MOMENTUM_SLOTS = 24;
 export const THEME_ORDER: readonly ThemeId[] = [
   "obsidian-silver",
   "alabaster-silver",
-  "sky-daylight",
 ];
 export const THEME_LABELS: Record<ThemeId, string> = {
   "obsidian-silver": "Obsidian",
   "alabaster-silver": "Silver",
-  "sky-daylight": "Daylight",
 };
 
 const AVATAR_CLASSES = [

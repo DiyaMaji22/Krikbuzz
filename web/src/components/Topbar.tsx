@@ -11,7 +11,6 @@ import {
   Moon,
   Search,
   Sparkles,
-  Sun,
   Target,
   Trophy,
   X,
@@ -60,10 +59,9 @@ const MOBILE_NAV_ITEMS: readonly {
   { id: "standings", label: "Standings", icon: Trophy },
 ];
 
-const THEME_META: Record<ThemeId, { icon: typeof Sun; accent: string }> = {
+const THEME_META: Record<ThemeId, { icon: typeof Moon; accent: string }> = {
   "obsidian-silver": { icon: Moon, accent: "text-ink" },
-  "alabaster-silver": { icon: Sparkles, accent: "text-ink" },
-  "sky-daylight": { icon: Sun, accent: "text-brand" },
+  "alabaster-silver": { icon: Sparkles, accent: "text-complement" },
 };
 
 const CONNECTION_META: Record<

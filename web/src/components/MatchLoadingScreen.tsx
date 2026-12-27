@@ -108,51 +108,6 @@ function getTrophyThemeConfig(theme: ThemeId): TrophyThemeConfig {
     };
   }
 
-  if (theme === "sky-daylight") {
-    return {
-      backdropGradient:
-        "radial-gradient(ellipse 68% 58% at 50% 38%, #0f3652 0%, #071926 50%, #030a10 100%)",
-      atmosphereGradient:
-        "radial-gradient(ellipse 46% 42% at 50% 34%, rgba(251,191,36,0.16) 0%, rgba(56,189,248,0.12) 44%, transparent 72%)",
-      trophyMetal: "#f0c878",
-      trophyTrim: "#fef3c7",
-      plinthColor: "#0a1722",
-      plinthAccent: "#7dd3fc",
-      ballGradient: ["#082f49", "#0369a1", "#0ea5e9", "#075985"],
-      ballClearcoat: 0.9,
-      ballMetalness: 0.14,
-      ballRoughness: 0.3,
-      stitchColor: "#ffffff",
-      stitchMetalness: 0.08,
-      stitchRoughness: 0.56,
-      cupGlowColor: "#f59e0b",
-      cupGlowIntensity: 1.9,
-      beamColorA: "#fef3c7",
-      beamColorB: "#38bdf8",
-      haloRingColor: "#7dd3fc",
-      haloAccentColor: "#fde68a",
-      floorGlowColor: "#7dd3fc",
-      sparkPrimary: "#ffffff",
-      sparkSecondary: "#fde68a",
-      sparkAccent: "#38bdf8",
-      keyLightColor: "#fff8eb",
-      rimLightColor: "#7dd3fc",
-      hemiSky: "#e0f2fe",
-      hemiGround: "#231a0d",
-      exposure: 1.2,
-      envTint: [1.04, 1.0, 0.92],
-      eyebrowClass: "text-amber-200/90",
-      metaClass: "text-sky-100/80",
-      titleGradientClass:
-        "from-white via-sky-50 to-amber-100 drop-shadow-[0_2px_20px_rgba(125,211,252,0.28)]",
-      railFillClass:
-        "bg-gradient-to-r from-sky-300 via-white to-amber-200 shadow-[0_0_16px_rgba(125,211,252,0.72)]",
-      fallbackBallFill: "url(#kb-ball-sky)",
-      fallbackSeamStroke: "#ffffff",
-      fallbackGlow: "rgba(56,189,248,0.28)",
-    };
-  }
-
   return {
     backdropGradient:
       "radial-gradient(ellipse 68% 58% at 50% 38%, #15181e 0%, #090b0f 48%, #030405 100%)",

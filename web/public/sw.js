@@ -1,4 +1,4 @@
-const CACHE = "krikbuzz-v16";
+const CACHE = "krikbuzz-v17";
 const OFFLINE = ["/", "/manifest.json", "/icon.svg", "/api/matches"];
 
 function putInCache(request, response) {

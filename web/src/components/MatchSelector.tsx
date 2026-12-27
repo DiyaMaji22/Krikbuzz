@@ -6,7 +6,6 @@ import {
   Moon,
   Search,
   Sparkles,
-  Sun,
   X,
 } from "lucide-react";
 import { useMemo, useState, type MouseEvent } from "react";
@@ -42,10 +41,9 @@ const FILTER_OPTIONS: readonly FilterId[] = [
   "Chasing",
 ];
 
-const THEME_ICONS: Record<ThemeId, typeof Sun> = {
+const THEME_ICONS: Record<ThemeId, typeof Moon> = {
   "obsidian-silver": Moon,
   "alabaster-silver": Sparkles,
-  "sky-daylight": Sun,
 };
 
 function getMatchTeams(match: Match): [string, string] {

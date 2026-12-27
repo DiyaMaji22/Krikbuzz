@@ -1,7 +1,4 @@
-export type ThemeId =
-  | "obsidian-silver"
-  | "alabaster-silver"
-  | "sky-daylight";
+export type ThemeId = "obsidian-silver" | "alabaster-silver";
 
 export type NavSection =
   | "home"

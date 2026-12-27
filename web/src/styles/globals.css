@@ -2,7 +2,7 @@
 
 /* ═══════════════════════════════════════════════════════════════════════
    SWAPPABLE THEMES — change <html data-theme="..."> to flip the whole UI.
-   Themes: "obsidian-silver" (default), "alabaster-silver", "sky-daylight".
+   Themes: "obsidian-silver" (default), "alabaster-silver".
    ═══════════════════════════════════════════════════════════════════════ */
 
 :root,
@@ -78,9 +78,9 @@
   --t-brand-soft: rgba(14, 165, 233, 0.1);
   --t-brand-ink: #ffffff;
 
-  --t-complement: #0f293e;
-  --t-complement-bright: #1c415e;
-  --t-complement-soft: rgba(14, 116, 168, 0.08);
+  --t-complement: #c2410c;
+  --t-complement-bright: #9a3412;
+  --t-complement-soft: rgba(249, 115, 22, 0.13);
   --t-complement-ink: #ffffff;
 
   --t-focus: #081826;
@@ -88,16 +88,16 @@
   --t-focus-soft: rgba(14, 165, 233, 0.14);
   --t-focus-ink: #ffffff;
   --t-score-from: #071929;
-  --t-score-to: #2d6285;
+  --t-score-to: #ea580c;
 
   --t-dot: rgba(12, 54, 82, 0.16);
   --t-run: #2f5b78;
   --t-four: #0e4a70;
-  --t-six: #071929;
+  --t-six: #ea580c;
   --t-wicket: #0f293e;
   --t-wicket-soft: rgba(12, 54, 82, 0.1);
-  --t-extra: #4e718c;
-  --t-extra-soft: rgba(78, 113, 140, 0.15);
+  --t-extra: #b45309;
+  --t-extra-soft: rgba(180, 83, 9, 0.14);
   --t-success: #0e5f6e;
 
   --t-backdrop-1: rgba(255, 255, 255, 0.88);
@@ -106,60 +106,8 @@
   --t-shadow-card: 0 18px 42px rgba(7, 46, 77, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.95);
   --t-glow-brand: 0 8px 22px rgba(7, 46, 77, 0.16);
   --t-glow-focus: 0 8px 24px rgba(14, 116, 168, 0.2);
-  --t-glow-complement: 0 8px 22px rgba(7, 46, 77, 0.18);
+  --t-glow-complement: 0 10px 24px rgba(194, 65, 12, 0.24);
   --t-glow-wicket: 0 8px 22px rgba(7, 46, 77, 0.2);
-}
-
-/* Alternate Theme: Sky Daylight — airy stadium day-match */
-[data-theme="sky-daylight"] {
-  color-scheme: light;
-  --t-canvas: #ebf6ff;
-  --t-canvas-elevated: #dff0ff;
-  --t-surface: rgba(255, 255, 255, 0.86);
-  --t-surface-strong: #ffffff;
-  --t-surface-inset: rgba(14, 165, 233, 0.07);
-  --t-line: rgba(2, 132, 199, 0.16);
-  --t-line-strong: rgba(2, 132, 199, 0.32);
-
-  --t-ink: #072238;
-  --t-ink-muted: #2f5b7d;
-  --t-ink-dim: #416684;
-
-  --t-brand: #0369a1;
-  --t-brand-deep: #075985;
-  --t-brand-soft: rgba(2, 132, 199, 0.12);
-  --t-brand-ink: #ffffff;
-
-  --t-complement: #c2410c;
-  --t-complement-bright: #9a3412;
-  --t-complement-soft: rgba(249, 115, 22, 0.13);
-  --t-complement-ink: #ffffff;
-
-  --t-focus: #84cc16;
-  --t-focus-text: #3f6212;
-  --t-focus-soft: rgba(132, 204, 22, 0.2);
-  --t-focus-ink: #0f2400;
-  --t-score-from: #0284c7;
-  --t-score-to: #ea580c;
-
-  --t-dot: rgba(7, 34, 56, 0.15);
-  --t-run: #0284c7;
-  --t-four: #0369a1;
-  --t-six: #ea580c;
-  --t-wicket: #be123c;
-  --t-wicket-soft: rgba(190, 18, 60, 0.11);
-  --t-extra: #b45309;
-  --t-extra-soft: rgba(180, 83, 9, 0.14);
-  --t-success: #0f766e;
-
-  --t-backdrop-1: rgba(56, 189, 248, 0.32);
-  --t-backdrop-2: rgba(251, 146, 60, 0.18);
-  --t-backdrop-3: rgba(163, 230, 53, 0.16);
-  --t-shadow-card: 0 18px 42px rgba(2, 46, 82, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  --t-glow-brand: 0 10px 24px rgba(2, 132, 199, 0.25);
-  --t-glow-focus: 0 10px 24px rgba(132, 204, 22, 0.3);
-  --t-glow-complement: 0 10px 24px rgba(194, 65, 12, 0.28);
-  --t-glow-wicket: 0 10px 24px rgba(190, 18, 60, 0.28);
 }
 
 /* Wire theme CSS variables directly into Tailwind v4 utilities */

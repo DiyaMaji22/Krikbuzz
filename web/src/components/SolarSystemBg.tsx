@@ -24,7 +24,7 @@ interface SolarThemePalette {
   hemiSky: string;
   hemiGround: string;
   hemiIntensity: number;
-  // Central hero sphere (eclipse mode: obsidian & daylight)
+  // Central hero sphere (eclipse mode: obsidian)
   coreColor: string;
   coreMetalness: number;
   coreRoughness: number;
@@ -222,7 +222,7 @@ const THEME_PALETTES: Record<ThemeId, SolarThemePalette> = {
     nebulaOpacity: 0.36,
     nebulaAdditive: false,
     pulseFour: "#0284c7",
-    pulseSix: "#0c2c45",
+    pulseSix: "#ea580c",
     pulseWicket: "#475569",
     pulseAdditive: false,
     fallbackBg:
@@ -232,76 +232,6 @@ const THEME_PALETTES: Record<ThemeId, SolarThemePalette> = {
     fallbackOrbBg:
       "radial-gradient(circle at 34% 28%, #dc2636 0%, #a60f1a 54%, #4a040a 100%)",
     fallbackOrbRing: "rgba(39, 39, 42, 0.24)",
-  },
-  "sky-daylight": {
-    isLight: true,
-    exposure: 1.06,
-    keyLight: "#ffffff",
-    keyIntensity: 2.55,
-    rimLight: "#bae6fd",
-    rimIntensity: 2.0,
-    fillLight: "#7dd3fc",
-    fillIntensity: 0.62,
-    hemiSky: "#f0f9ff",
-    hemiGround: "#60a5c8",
-    hemiIntensity: 0.66,
-    coreColor: "#0a4c7d",
-    coreMetalness: 0.36,
-    coreRoughness: 0.15,
-    coreClearcoat: 1.0,
-    coreEnvIntensity: 1.4,
-    rimGlowA: "#e0f2fe",
-    rimGlowB: "#38bdf8",
-    rimIntensityShader: 0.96,
-    coronaColor: "#7dd3fc",
-    coronaOpacity: 0.42,
-    useCricketBall: false,
-    ballRimTint: "#e0f2fe",
-    ballRimOpacity: 0.2,
-    ringColor: "#0369a1",
-    ringAccentColor: "#ffffff",
-    ringOpacityScale: 0.72,
-    ringAdditive: false,
-    planetLight: "#e0f2fe",
-    planetMid: "#5b9cc6",
-    planetDark: "#0c4a6e",
-    planetRingColor: "#0284c7",
-    planetRingOpacity: 0.42,
-    planetRimTint: "#e0f2fe",
-    planetRimOpacity: 0.56,
-    horizonBase: "#8bc5e8",
-    horizonHighlight: "#e6f5ff",
-    horizonShadow: "#3576a1",
-    horizonRimA: "#f0f9ff",
-    horizonRimB: "#38bdf8",
-    horizonRimOpacity: 0.76,
-    horizonOuterOpacity: 0.28,
-    horizonAdditiveRim: false,
-    asteroidLight: "#8ca4b8",
-    asteroidDark: "#415b70",
-    asteroidMetalness: 0.22,
-    asteroidRoughness: 0.82,
-    starColorA: "#ffffff",
-    starColorB: "#38bdf8",
-    starOpacity: 0.62,
-    starIsLight: 1.0,
-    starAdditive: false,
-    dustOpacity: 0.34,
-    nebulaColorA: "#ffffff",
-    nebulaColorB: "#7dd3fc",
-    nebulaOpacity: 0.44,
-    nebulaAdditive: false,
-    pulseFour: "#0284c7",
-    pulseSix: "#ea580c",
-    pulseWicket: "#be123c",
-    pulseAdditive: false,
-    fallbackBg:
-      "radial-gradient(ellipse 84% 66% at 54% 40%, #f4fbff 0%, #def0ff 54%, #cce7ff 100%)",
-    fallbackGlowA: "rgba(56, 189, 248, 0.22)",
-    fallbackGlowB: "rgba(255, 255, 255, 0.72)",
-    fallbackOrbBg:
-      "radial-gradient(circle at 34% 28%, #38bdf8 0%, #0369a1 58%, #062b47 100%)",
-    fallbackOrbRing: "rgba(2, 132, 199, 0.28)",
   },
 };
 
@@ -1115,7 +1045,7 @@ function sampleEarthField(nx: number, ny: number, nz: number): {
 function createHorizonMaps(theme: ThemeId): {
   diffuse: THREE.CanvasTexture;
 } {
-  // Only the Silver theme uses the lush green Earth + cricket-pitch globe; Obsidian & Daylight keep the classic moon
+  // Only the Silver theme uses the lush green Earth + cricket-pitch globe; Obsidian keeps the classic moon
   if (theme !== "alabaster-silver") {
     const palette = THEME_PALETTES[theme];
     const w = 1024;
@@ -1126,7 +1056,7 @@ function createHorizonMaps(theme: ThemeId): {
     const ctx = canvas.getContext("2d");
 
     if (ctx) {
-      const rng = mulberry32(theme === "sky-daylight" ? 8021 : 5113);
+      const rng = mulberry32(5113);
       const base = makeColor(palette.horizonBase);
       const high = makeColor(palette.horizonHighlight);
       const dark = makeColor(palette.horizonShadow);
@@ -1145,7 +1075,7 @@ function createHorizonMaps(theme: ThemeId): {
         const isLight = rng() > 0.45;
         const g = ctx.createLinearGradient(0, y - bandH, 0, y + bandH);
         const col = isLight ? high : dark;
-        const alpha = theme === "sky-daylight" ? 0.12 + rng() * 0.14 : 0.06 + rng() * 0.12;
+        const alpha = 0.06 + rng() * 0.12;
         g.addColorStop(0, colorToRgba(col, 0));
         g.addColorStop(0.5, colorToRgba(col, alpha));
         g.addColorStop(1, colorToRgba(col, 0));
@@ -1167,9 +1097,9 @@ function createHorizonMaps(theme: ThemeId): {
         ctx.fill();
       }
 
-      // Crisp multi-scale lunar craters (subtle on sky-daylight)
-      const craterCount = theme === "sky-daylight" ? 36 : 120;
-      const craterOpacity = theme === "sky-daylight" ? 0.12 : 0.34;
+      // Crisp multi-scale lunar craters
+      const craterCount = 120;
+      const craterOpacity = 0.34;
       for (let i = 0; i < craterCount; i += 1) {
         const cx = rng() * w;
         const cy = rng() * h;
@@ -1897,25 +1827,15 @@ function applyThemeToResources(res: SceneResources, theme: ThemeId): void {
     }
   }
 
-  // Giant distant horizon planet: lush Earth/cricket-pitch globe ONLY on Silver; classic moon on Obsidian & Daylight
+  // Giant distant horizon planet: lush Earth/cricket-pitch globe ONLY on Silver; classic moon on Obsidian
   const isEarthHorizon = theme === "alabaster-silver";
   res.horizonSphereMat.map = res.horizonTextures[theme];
   res.horizonSphereMat.bumpMap = isEarthHorizon ? res.horizonEarthBump : res.horizonMoonBump;
   res.horizonSphereMat.bumpScale = isEarthHorizon ? 0.024 : 0.045;
   res.horizonSphereMat.roughnessMap = isEarthHorizon ? res.horizonEarthRoughness : null;
-  res.horizonSphereMat.color.set(
-    isEarthHorizon ? "#ebf5ef" : p.isLight ? "#f4f4f5" : "#d4d8de",
-  );
-  res.horizonSphereMat.roughness = isEarthHorizon
-    ? 1.0
-    : theme === "sky-daylight"
-      ? 0.78
-      : 0.9;
-  res.horizonSphereMat.metalness = isEarthHorizon
-    ? 0.04
-    : theme === "obsidian-silver"
-      ? 0.22
-      : 0.08;
+  res.horizonSphereMat.color.set(isEarthHorizon ? "#ebf5ef" : "#d4d8de");
+  res.horizonSphereMat.roughness = isEarthHorizon ? 1.0 : 0.9;
+  res.horizonSphereMat.metalness = isEarthHorizon ? 0.04 : 0.22;
   res.horizonSphereMat.envMapIntensity = isEarthHorizon ? 0.72 : 1.0;
   res.horizonSphereMat.needsUpdate = true;
 
@@ -2210,7 +2130,6 @@ export function SolarSystemBg({
     const horizonTextures: Record<ThemeId, THREE.CanvasTexture> = {
       "obsidian-silver": track(createHorizonMaps("obsidian-silver").diffuse),
       "alabaster-silver": track(createHorizonMaps("alabaster-silver").diffuse),
-      "sky-daylight": track(createHorizonMaps("sky-daylight").diffuse),
     };
     const horizonMoonBump = track(createHorizonMoonBumpMap());
     const { bumpMap: horizonEarthBumpRaw, roughnessMap: horizonEarthRoughnessRaw } =
@@ -2226,10 +2145,10 @@ export function SolarSystemBg({
         bumpMap: startEarth ? horizonEarthBump : horizonMoonBump,
         bumpScale: startEarth ? 0.024 : 0.045,
         roughnessMap: startEarth ? horizonEarthRoughness : null,
-        roughness: startEarth ? 1.0 : themeRef.current === "sky-daylight" ? 0.78 : 0.9,
-        metalness: startEarth ? 0.04 : themeRef.current === "obsidian-silver" ? 0.22 : 0.08,
+        roughness: startEarth ? 1.0 : 0.9,
+        metalness: startEarth ? 0.04 : 0.22,
         envMapIntensity: startEarth ? 0.72 : 1.0,
-        color: startEarth ? "#ebf5ef" : initialPalette.isLight ? "#f4f4f5" : "#d4d8de",
+        color: startEarth ? "#ebf5ef" : "#d4d8de",
       }),
     );
     const horizonMesh = new THREE.Mesh(horizonGeo, horizonSphereMat);
@@ -2274,7 +2193,7 @@ export function SolarSystemBg({
     const heroCoreGroup = new THREE.Group();
     solarTiltGroup.add(heroCoreGroup);
 
-    // 3a. Eclipse Hero Sphere (Obsidian & Sky Daylight)
+    // 3a. Eclipse Hero Sphere (Obsidian)
     const eclipseGroup = new THREE.Group();
     const heroSphereGeo = track(new THREE.SphereGeometry(HERO_RADIUS, 64, 64));
     const eclipseMat = track(
