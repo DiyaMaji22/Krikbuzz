@@ -6,6 +6,20 @@ Real-time cricket match centre with 15 simultaneous live T20 matches, replay-saf
 - **Architecture doc:** [ARCHITECTURE.md](ARCHITECTURE.md)
 - **Verified live 50-client WSS test (`20s`):** `{ balls: 5, missed: 0, maxSpreadMs: 9 }` *(9 ms spread vs 1,000 ms requirement)*
 
+## Screenshots
+
+| Silver theme — live arena & AI commentary toggle | Obsidian theme — monochrome 3D solar system |
+|---|---|
+| ![Silver live arena with cherry-red 3D cricket ball, emerald Earth planet, and AI live toggle](docs/screenshots/arena-silver.png) | ![Obsidian live arena with black moon and boundary flash](docs/screenshots/arena-obsidian.png) |
+
+| 15 live matches — searchable checkbox selector | 3D championship trophy loading transition |
+|---|---|
+| ![Searchable checkbox selector showing 15 live T20 matches](docs/screenshots/match-selector.png) | ![Champagne-gold 3D trophy loading screen with red cricket ball](docs/screenshots/trophy-loader.png) |
+
+### Innings summary, predictions, leaderboard, Ask AI & voice-enabled Fan chat
+
+![Innings summary banner, over predictions, leaderboard, Ask the match with voice, and Fan chat live voice dictation](docs/screenshots/chat-voice-ask.png)
+
 ```mermaid
 flowchart LR
   Sim["15-Match Simulator"] --> DB[("SQLite WAL")] --> Hub["WebSocket Hub (/ws)"] --> Fans["React 19 + Three.js UI"]
