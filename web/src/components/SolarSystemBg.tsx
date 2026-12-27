@@ -199,13 +199,13 @@ const THEME_PALETTES: Record<ThemeId, SolarThemePalette> = {
     planetRingOpacity: 0.44,
     planetRimTint: "#f0f9ff",
     planetRimOpacity: 0.42,
-    horizonBase: "#9ad1f0",
-    horizonHighlight: "#e0f2fe",
-    horizonShadow: "#35769e",
-    horizonRimA: "#f0f9ff",
-    horizonRimB: "#38bdf8",
-    horizonRimOpacity: 0.68,
-    horizonOuterOpacity: 0.24,
+    horizonBase: "#26945b",
+    horizonHighlight: "#6fd192",
+    horizonShadow: "#0f4e6e",
+    horizonRimA: "#dcfce7",
+    horizonRimB: "#14b8a6",
+    horizonRimOpacity: 0.52,
+    horizonOuterOpacity: 0.2,
     horizonAdditiveRim: false,
     asteroidLight: "#9ab5c9",
     asteroidDark: "#456378",
@@ -661,6 +661,9 @@ interface SceneResources {
   horizonRimMat: THREE.ShaderMaterial;
   horizonOuterMat: THREE.ShaderMaterial;
   horizonTextures: Record<ThemeId, THREE.CanvasTexture>;
+  horizonMoonBump: THREE.CanvasTexture;
+  horizonEarthBump: THREE.CanvasTexture;
+  horizonEarthRoughness: THREE.CanvasTexture;
   // Central solar system
   solarGroup: THREE.Group;
   solarTiltGroup: THREE.Group;
@@ -997,77 +1000,294 @@ function buildSeamStitches(
   return inst;
 }
 
+function smoothstep(edge0: number, edge1: number, x: number): number {
+  const t = THREE.MathUtils.clamp((x - edge0) / (edge1 - edge0), 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+function hash3(ix: number, iy: number, iz: number): number {
+  let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(iz, 2147483647);
+  n = (n ^ (n >>> 13)) >>> 0;
+  n = Math.imul(n, 1274126177) >>> 0;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+}
+
+function valueNoise3(x: number, y: number, z: number): number {
+  const ix = Math.floor(x);
+  const iy = Math.floor(y);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fy = y - iy;
+  const fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx);
+  const uy = fy * fy * (3 - 2 * fy);
+  const uz = fz * fz * (3 - 2 * fz);
+
+  const c000 = hash3(ix, iy, iz);
+  const c100 = hash3(ix + 1, iy, iz);
+  const c010 = hash3(ix, iy + 1, iz);
+  const c110 = hash3(ix + 1, iy + 1, iz);
+  const c001 = hash3(ix, iy, iz + 1);
+  const c101 = hash3(ix + 1, iy, iz + 1);
+  const c011 = hash3(ix, iy + 1, iz + 1);
+  const c111 = hash3(ix + 1, iy + 1, iz + 1);
+
+  const x00 = c000 + (c100 - c000) * ux;
+  const x10 = c010 + (c110 - c010) * ux;
+  const x01 = c001 + (c101 - c001) * ux;
+  const x11 = c011 + (c111 - c011) * ux;
+  const y0 = x00 + (x10 - x00) * uy;
+  const y1 = x01 + (x11 - x01) * uy;
+  return y0 + (y1 - y0) * uz;
+}
+
+function fbm3(x: number, y: number, z: number, octaves: number): number {
+  let sum = 0;
+  let amp = 0.5;
+  let freq = 1;
+  let norm = 0;
+  for (let i = 0; i < octaves; i += 1) {
+    sum += amp * valueNoise3(x * freq, y * freq, z * freq);
+    norm += amp;
+    freq *= 2.04;
+    amp *= 0.5;
+  }
+  return sum / norm;
+}
+
+function lerpRgb(
+  a: readonly [number, number, number],
+  b: readonly [number, number, number],
+  t: number,
+): [number, number, number] {
+  const k = THREE.MathUtils.clamp(t, 0, 1);
+  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+}
+
+// Unit-sphere Earth height shared by diffuse, roughness, and bump maps (zero seam, zero pole pinching)
+// Bias places a lush hero continent facing the camera limb near rotation.set(0.32, -0.65, -0.25)
+function sampleEarthField(nx: number, ny: number, nz: number): {
+  elev: number;
+  detail: number;
+  cloud: number;
+  heroMask: number;
+  heroU: number;
+  heroV: number;
+} {
+  // Subtle hero continent anchor on the upper-left camera-facing hemisphere (world ≈ (-0.36, 0.20, 0.91))
+  const hx = -0.34;
+  const hy = 0.24;
+  const hz = 0.91;
+  const heroDot = nx * hx + ny * hy + nz * hz;
+  const heroLift = smoothstep(0.45, 0.96, heroDot) * 0.22;
+
+  // Tangent basis around the hero anchor for gentle outfield stripes & subtle cricket pitch contour
+  const tx = hz;
+  const ty = 0;
+  const tz = -hx;
+  const tLen = Math.hypot(tx, ty, tz) || 1;
+  const ux = tx / tLen;
+  const uz = tz / tLen;
+  const vx = hy * uz;
+  const vy = hz * ux - hx * uz;
+  const vz = -hy * ux;
+  const heroU = (nx - hx) * ux + (nz - hz) * uz;
+  const heroV = (nx - hx) * vx + (ny - hy) * vy + (nz - hz) * vz;
+  const heroMask = smoothstep(0.56, 0.93, heroDot);
+
+  const warp = fbm3(nx * 2.1 + 4.3, ny * 2.1 - 1.7, nz * 2.1 + 2.9, 3) - 0.5;
+  const macro = fbm3(nx * 2.25 + warp * 0.85, ny * 2.25 + 3.1, nz * 2.25 - warp * 0.75, 4);
+  const detail = fbm3(nx * 5.8 - 2.4, ny * 5.8 + 5.2, nz * 5.8 + 1.9, 3);
+  const elev = macro + (detail - 0.5) * 0.16 + heroLift;
+
+  // Domain-warped swirling cloud bands resembling Earth's weather systems
+  const cw = fbm3(nx * 1.9 - 6.1, ny * 2.4 + 2.7, nz * 1.9 + 5.4, 3);
+  const cloud = fbm3(
+    nx * 2.8 + (cw - 0.5) * 1.65 + ny * 0.75,
+    ny * 4.2 + (cw - 0.5) * 0.7,
+    nz * 2.8 - (cw - 0.5) * 1.45,
+    4,
+  );
+
+  return { elev, detail, cloud, heroMask, heroU, heroV };
+}
+
 function createHorizonMaps(theme: ThemeId): {
   diffuse: THREE.CanvasTexture;
 } {
-  const palette = THEME_PALETTES[theme];
-  const w = 1024;
-  const h = 512;
+  // Only the Silver theme uses the lush green Earth + cricket-pitch globe; Obsidian & Daylight keep the classic moon
+  if (theme !== "alabaster-silver") {
+    const palette = THEME_PALETTES[theme];
+    const w = 1024;
+    const h = 512;
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+
+    if (ctx) {
+      const rng = mulberry32(theme === "sky-daylight" ? 8021 : 5113);
+      const base = makeColor(palette.horizonBase);
+      const high = makeColor(palette.horizonHighlight);
+      const dark = makeColor(palette.horizonShadow);
+
+      const grad = ctx.createLinearGradient(0, 0, w, h);
+      grad.addColorStop(0.0, colorToRgba(high, 1));
+      grad.addColorStop(0.42, colorToRgba(base, 1));
+      grad.addColorStop(1.0, colorToRgba(dark, 1));
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Sweeping planetary cloud / dust bands
+      for (let i = 0; i < 42; i += 1) {
+        const y = rng() * h;
+        const bandH = 8 + rng() * 34;
+        const isLight = rng() > 0.45;
+        const g = ctx.createLinearGradient(0, y - bandH, 0, y + bandH);
+        const col = isLight ? high : dark;
+        const alpha = theme === "sky-daylight" ? 0.12 + rng() * 0.14 : 0.06 + rng() * 0.12;
+        g.addColorStop(0, colorToRgba(col, 0));
+        g.addColorStop(0.5, colorToRgba(col, alpha));
+        g.addColorStop(1, colorToRgba(col, 0));
+        ctx.fillStyle = g;
+        ctx.fillRect(0, y - bandH, w, bandH * 2);
+      }
+
+      // Large soft lunar mare patches
+      for (let i = 0; i < 28; i += 1) {
+        const cx = rng() * w;
+        const cy = rng() * h;
+        const rx = 28 + rng() * 96;
+        const g = ctx.createRadialGradient(cx, cy, rx * 0.1, cx, cy, rx);
+        g.addColorStop(0, colorToRgba(dark, 0.24 + rng() * 0.18));
+        g.addColorStop(1, colorToRgba(dark, 0));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx, cy, rx, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Crisp multi-scale lunar craters (subtle on sky-daylight)
+      const craterCount = theme === "sky-daylight" ? 36 : 120;
+      const craterOpacity = theme === "sky-daylight" ? 0.12 : 0.34;
+      for (let i = 0; i < craterCount; i += 1) {
+        const cx = rng() * w;
+        const cy = rng() * h;
+        const cr = 3 + rng() * rng() * 28;
+        ctx.fillStyle = colorToRgba(dark, craterOpacity * (0.35 + rng() * 0.55));
+        ctx.beginPath();
+        ctx.arc(cx, cy, cr, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = colorToRgba(high, craterOpacity * 0.72);
+        ctx.lineWidth = Math.max(0.8, cr * 0.08);
+        ctx.beginPath();
+        ctx.arc(cx - cr * 0.08, cy - cr * 0.08, cr * 0.96, Math.PI * 0.85, Math.PI * 1.9);
+        ctx.stroke();
+      }
+    }
+
+    const diffuse = new THREE.CanvasTexture(canvas);
+    diffuse.wrapS = THREE.RepeatWrapping;
+    diffuse.wrapT = THREE.ClampToEdgeWrapping;
+    diffuse.colorSpace = THREE.SRGBColorSpace;
+    return { diffuse };
+  }
+
+  const w = 768;
+  const h = 384;
   const canvas = document.createElement("canvas");
   canvas.width = w;
   canvas.height = h;
   const ctx = canvas.getContext("2d");
 
   if (ctx) {
-    const rng = mulberry32(theme === "sky-daylight" ? 8021 : 5113);
-    const base = makeColor(palette.horizonBase);
-    const high = makeColor(palette.horizonHighlight);
-    const dark = makeColor(palette.horizonShadow);
+    const img = ctx.createImageData(w, h);
+    const data = img.data;
 
-    const grad = ctx.createLinearGradient(0, 0, w, h);
-    grad.addColorStop(0.0, colorToRgba(high, 1));
-    grad.addColorStop(0.42, colorToRgba(base, 1));
-    grad.addColorStop(1.0, colorToRgba(dark, 1));
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
+    // Rich Blue-Marble Earth oceans paired with lush Lord's/MCG turf-emerald greens
+    const deepOcean: readonly [number, number, number] = [14, 72, 116];
+    const shallowOcean: readonly [number, number, number] = [34, 144, 174];
+    const forestGreen: readonly [number, number, number] = [22, 108, 64];
+    const meadowGreen: readonly [number, number, number] = [44, 158, 90];
+    const sunlitGreen: readonly [number, number, number] = [92, 194, 122];
+    const pitchSand: readonly [number, number, number] = [216, 204, 158];
+    const snowCap: readonly [number, number, number] = [236, 249, 244];
+    const cloudCol: readonly [number, number, number] = [246, 252, 250];
 
-    // Sweeping planetary cloud / dust bands
-    for (let i = 0; i < 42; i += 1) {
-      const y = rng() * h;
-      const bandH = 8 + rng() * 34;
-      const isLight = rng() > 0.45;
-      const g = ctx.createLinearGradient(0, y - bandH, 0, y + bandH);
-      const col = isLight ? high : dark;
-      const alpha = theme === "sky-daylight" ? 0.12 + rng() * 0.14 : 0.06 + rng() * 0.12;
-      g.addColorStop(0, colorToRgba(col, 0));
-      g.addColorStop(0.5, colorToRgba(col, alpha));
-      g.addColorStop(1, colorToRgba(col, 0));
-      ctx.fillStyle = g;
-      ctx.fillRect(0, y - bandH, w, bandH * 2);
+    // Balanced ~52% lush emerald continents & ~48% deep sapphire ocean so coastlines pop clearly
+    const seaLevel = 0.548;
+
+    for (let y = 0; y < h; y += 1) {
+      const v = (y + 0.5) / h;
+      const theta = v * Math.PI;
+      const sinT = Math.sin(theta);
+      const ny = Math.cos(theta);
+      const absLat = Math.abs(ny);
+
+      for (let x = 0; x < w; x += 1) {
+        const u = (x + 0.5) / w;
+        const phi = u * Math.PI * 2;
+        const nx = -Math.cos(phi) * sinT;
+        const nz = Math.sin(phi) * sinT;
+
+        const { elev, detail, cloud, heroMask, heroU, heroV } = sampleEarthField(nx, ny, nz);
+
+        let rgb: [number, number, number];
+
+        if (elev < seaLevel) {
+          // Deep tranquil ocean warming into turquoise continental shelves near green coastlines
+          const shelf = smoothstep(seaLevel - 0.14, seaLevel, elev);
+          const depthTint = smoothstep(seaLevel - 0.3, seaLevel - 0.04, elev);
+          rgb = lerpRgb(deepOcean, shallowOcean, shelf * 0.85 + depthTint * 0.15);
+        } else {
+          // Pretty layered emerald & sunlit cricket-outfield greens
+          const landH = smoothstep(seaLevel, seaLevel + 0.24, elev);
+          const canopy = smoothstep(0.28, 0.78, detail);
+          rgb = lerpRgb(forestGreen, meadowGreen, smoothstep(0.0, 0.35, landH) * 0.55 + canopy * 0.45);
+          rgb = lerpRgb(rgb, sunlitGreen, smoothstep(0.45, 0.92, landH) * 0.52);
+
+          // Delicate coastal rim darkening/brightening for crisp Earth shoreline readability
+          const coast = 1 - smoothstep(seaLevel, seaLevel + 0.018, elev);
+          rgb = lerpRgb(rgb, sunlitGreen, coast * 0.22);
+
+          // Tasteful cricket-outfield mowing stripes woven smoothly inside continents
+          const stripeWave = Math.sin((heroU * 26 + heroV * 14) * Math.PI);
+          const stripeAmt = stripeWave * 0.5 + 0.5;
+          const stripeBlend = (0.045 + heroMask * 0.095) * (1 - smoothstep(0.75, 0.98, absLat));
+          rgb = lerpRgb(rgb, sunlitGreen, stripeAmt * stripeBlend);
+
+          // Faint organic cricket pitch oval & 22-yard sunlit strip nestled in the hero landmass
+          const ovalR = Math.hypot(heroU / 0.24, heroV / 0.19);
+          const boundaryRing =
+            Math.exp(-Math.pow((ovalR - 1.0) / 0.032, 2)) * heroMask * 0.24;
+          const innerRing =
+            Math.exp(-Math.pow((ovalR - 0.46) / 0.022, 2)) * heroMask * 0.16;
+          rgb = lerpRgb(rgb, snowCap, boundaryRing + innerRing);
+
+          // Rotated subtle 22-yard pitch clearing (blended softly so it stays planetary)
+          const pDist = Math.max(Math.abs(heroU) / 0.024, Math.abs(heroV) / 0.082);
+          const pitchBlend = (1 - smoothstep(0.78, 1.15, pDist)) * heroMask * 0.46;
+          rgb = lerpRgb(rgb, pitchSand, pitchBlend);
+        }
+
+        // Subtle polar frost tint (gentle so the globe stays predominantly green)
+        const polar = smoothstep(0.84, 0.975, absLat + (detail - 0.5) * 0.14);
+        rgb = lerpRgb(rgb, snowCap, polar * 0.72);
+
+        // Wispy translucent Earth clouds drifting gracefully over ocean and meadow
+        const cloudMask = smoothstep(0.58, 0.8, cloud) * 0.48;
+        rgb = lerpRgb(rgb, cloudCol, cloudMask);
+
+        const idx = (y * w + x) * 4;
+        data[idx] = Math.round(rgb[0]);
+        data[idx + 1] = Math.round(rgb[1]);
+        data[idx + 2] = Math.round(rgb[2]);
+        data[idx + 3] = 255;
+      }
     }
 
-    // Large soft lunar mare patches
-    for (let i = 0; i < 28; i += 1) {
-      const cx = rng() * w;
-      const cy = rng() * h;
-      const rx = 28 + rng() * 96;
-      const g = ctx.createRadialGradient(cx, cy, rx * 0.1, cx, cy, rx);
-      g.addColorStop(0, colorToRgba(dark, 0.24 + rng() * 0.18));
-      g.addColorStop(1, colorToRgba(dark, 0));
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(cx, cy, rx, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Crisp multi-scale lunar craters (subtle on sky-daylight)
-    const craterCount = theme === "sky-daylight" ? 36 : 120;
-    const craterOpacity = theme === "sky-daylight" ? 0.12 : 0.34;
-    for (let i = 0; i < craterCount; i += 1) {
-      const cx = rng() * w;
-      const cy = rng() * h;
-      const cr = 3 + rng() * rng() * 28;
-      ctx.fillStyle = colorToRgba(dark, craterOpacity * (0.35 + rng() * 0.55));
-      ctx.beginPath();
-      ctx.arc(cx, cy, cr, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = colorToRgba(high, craterOpacity * 0.72);
-      ctx.lineWidth = Math.max(0.8, cr * 0.08);
-      ctx.beginPath();
-      ctx.arc(cx - cr * 0.08, cy - cr * 0.08, cr * 0.96, Math.PI * 0.85, Math.PI * 1.9);
-      ctx.stroke();
-    }
+    ctx.putImageData(img, 0, 0);
   }
 
   const diffuse = new THREE.CanvasTexture(canvas);
@@ -1077,7 +1297,7 @@ function createHorizonMaps(theme: ThemeId): {
   return { diffuse };
 }
 
-function createHorizonBumpMap(): THREE.CanvasTexture {
+function createHorizonMoonBumpMap(): THREE.CanvasTexture {
   const w = 512;
   const h = 256;
   const canvas = document.createElement("canvas");
@@ -1122,6 +1342,84 @@ function createHorizonBumpMap(): THREE.CanvasTexture {
   bump.wrapT = THREE.ClampToEdgeWrapping;
   bump.colorSpace = THREE.NoColorSpace;
   return bump;
+}
+
+function createHorizonBumpAndRoughness(): {
+  bumpMap: THREE.CanvasTexture;
+  roughnessMap: THREE.CanvasTexture;
+} {
+  const w = 512;
+  const h = 256;
+  const bCanvas = document.createElement("canvas");
+  bCanvas.width = w;
+  bCanvas.height = h;
+  const bctx = bCanvas.getContext("2d");
+
+  const rCanvas = document.createElement("canvas");
+  rCanvas.width = w;
+  rCanvas.height = h;
+  const rctx = rCanvas.getContext("2d");
+
+  if (bctx && rctx) {
+    const bImg = bctx.createImageData(w, h);
+    const rImg = rctx.createImageData(w, h);
+    const bData = bImg.data;
+    const rData = rImg.data;
+    const seaLevel = 0.548;
+
+    for (let y = 0; y < h; y += 1) {
+      const theta = ((y + 0.5) / h) * Math.PI;
+      const sinT = Math.sin(theta);
+      const ny = Math.cos(theta);
+
+      for (let x = 0; x < w; x += 1) {
+        const phi = ((x + 0.5) / w) * Math.PI * 2;
+        const nx = -Math.cos(phi) * sinT;
+        const nz = Math.sin(phi) * sinT;
+
+        const { elev, detail, cloud } = sampleEarthField(nx, ny, nz);
+        const isLand = elev >= seaLevel;
+
+        // Soft continental relief (zero lunar craters)
+        const bumpNorm = isLand
+          ? 0.52 + smoothstep(seaLevel, seaLevel + 0.28, elev) * 0.34 + (detail - 0.5) * 0.14
+          : 0.46 + (detail - 0.5) * 0.04;
+        const bVal = Math.round(THREE.MathUtils.clamp(bumpNorm, 0, 1) * 255);
+
+        // Oceans shimmer softly (low roughness); emerald continents stay velvety matte
+        const cloudAmt = smoothstep(0.58, 0.8, cloud);
+        const baseRough = isLand ? 0.88 : 0.34;
+        const rough = baseRough + (0.78 - baseRough) * cloudAmt * 0.7;
+        const rVal = Math.round(THREE.MathUtils.clamp(rough, 0, 1) * 255);
+
+        const idx = (y * w + x) * 4;
+        bData[idx] = bVal;
+        bData[idx + 1] = bVal;
+        bData[idx + 2] = bVal;
+        bData[idx + 3] = 255;
+
+        rData[idx] = rVal;
+        rData[idx + 1] = rVal;
+        rData[idx + 2] = rVal;
+        rData[idx + 3] = 255;
+      }
+    }
+
+    bctx.putImageData(bImg, 0, 0);
+    rctx.putImageData(rImg, 0, 0);
+  }
+
+  const bumpMap = new THREE.CanvasTexture(bCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.ClampToEdgeWrapping;
+  bumpMap.colorSpace = THREE.NoColorSpace;
+
+  const roughnessMap = new THREE.CanvasTexture(rCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.ClampToEdgeWrapping;
+  roughnessMap.colorSpace = THREE.NoColorSpace;
+
+  return { bumpMap, roughnessMap };
 }
 
 function createRockBumpMap(): {
@@ -1599,11 +1897,26 @@ function applyThemeToResources(res: SceneResources, theme: ThemeId): void {
     }
   }
 
-  // Giant distant horizon planet
+  // Giant distant horizon planet: lush Earth/cricket-pitch globe ONLY on Silver; classic moon on Obsidian & Daylight
+  const isEarthHorizon = theme === "alabaster-silver";
   res.horizonSphereMat.map = res.horizonTextures[theme];
-  res.horizonSphereMat.color.set(p.isLight ? "#f4f4f5" : "#d4d8de");
-  res.horizonSphereMat.roughness = theme === "sky-daylight" ? 0.78 : 0.9;
-  res.horizonSphereMat.metalness = theme === "obsidian-silver" ? 0.22 : 0.08;
+  res.horizonSphereMat.bumpMap = isEarthHorizon ? res.horizonEarthBump : res.horizonMoonBump;
+  res.horizonSphereMat.bumpScale = isEarthHorizon ? 0.024 : 0.045;
+  res.horizonSphereMat.roughnessMap = isEarthHorizon ? res.horizonEarthRoughness : null;
+  res.horizonSphereMat.color.set(
+    isEarthHorizon ? "#ebf5ef" : p.isLight ? "#f4f4f5" : "#d4d8de",
+  );
+  res.horizonSphereMat.roughness = isEarthHorizon
+    ? 1.0
+    : theme === "sky-daylight"
+      ? 0.78
+      : 0.9;
+  res.horizonSphereMat.metalness = isEarthHorizon
+    ? 0.04
+    : theme === "obsidian-silver"
+      ? 0.22
+      : 0.08;
+  res.horizonSphereMat.envMapIntensity = isEarthHorizon ? 0.72 : 1.0;
   res.horizonSphereMat.needsUpdate = true;
 
   res.horizonRimMat.uniforms.uColorA!.value = makeColor(p.horizonRimA);
@@ -1899,16 +2212,24 @@ export function SolarSystemBg({
       "alabaster-silver": track(createHorizonMaps("alabaster-silver").diffuse),
       "sky-daylight": track(createHorizonMaps("sky-daylight").diffuse),
     };
-    const horizonBump = track(createHorizonBumpMap());
+    const horizonMoonBump = track(createHorizonMoonBumpMap());
+    const { bumpMap: horizonEarthBumpRaw, roughnessMap: horizonEarthRoughnessRaw } =
+      createHorizonBumpAndRoughness();
+    const horizonEarthBump = track(horizonEarthBumpRaw);
+    const horizonEarthRoughness = track(horizonEarthRoughnessRaw);
 
+    const startEarth = themeRef.current === "alabaster-silver";
     const horizonGeo = track(new THREE.SphereGeometry(horizonRadius, 72, 56));
     const horizonSphereMat = track(
       new THREE.MeshStandardMaterial({
         map: horizonTextures[themeRef.current],
-        bumpMap: horizonBump,
-        bumpScale: 0.045,
-        roughness: 0.9,
-        metalness: 0.2,
+        bumpMap: startEarth ? horizonEarthBump : horizonMoonBump,
+        bumpScale: startEarth ? 0.024 : 0.045,
+        roughnessMap: startEarth ? horizonEarthRoughness : null,
+        roughness: startEarth ? 1.0 : themeRef.current === "sky-daylight" ? 0.78 : 0.9,
+        metalness: startEarth ? 0.04 : themeRef.current === "obsidian-silver" ? 0.22 : 0.08,
+        envMapIntensity: startEarth ? 0.72 : 1.0,
+        color: startEarth ? "#ebf5ef" : initialPalette.isLight ? "#f4f4f5" : "#d4d8de",
       }),
     );
     const horizonMesh = new THREE.Mesh(horizonGeo, horizonSphereMat);
@@ -2286,6 +2607,9 @@ export function SolarSystemBg({
       horizonRimMat,
       horizonOuterMat,
       horizonTextures,
+      horizonMoonBump,
+      horizonEarthBump,
+      horizonEarthRoughness,
       solarGroup,
       solarTiltGroup,
       heroCoreGroup,
