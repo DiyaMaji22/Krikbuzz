@@ -18,8 +18,9 @@ if [[ "$(id -u)" -eq 0 ]]; then
 fi
 
 echo "==> Checking system packages"
-sudo apt-get update -y
-sudo apt-get install -y curl ca-certificates git openssl nginx certbot python3-certbot-nginx
+sudo DEBIAN_FRONTEND=noninteractive apt-get update -y
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y \
+  curl ca-certificates git openssl nginx certbot python3-certbot-nginx
 
 NEED_NODE=1
 if command -v node >/dev/null 2>&1; then
@@ -31,7 +32,7 @@ fi
 if [[ "$NEED_NODE" -eq 1 ]]; then
   echo "==> Installing Node.js 22 LTS"
   curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-  sudo apt-get install -y nodejs
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nodejs
 fi
 
 NODE_BIN="$(command -v node)"
@@ -46,6 +47,7 @@ if [[ ! -f "$APP_DIR/.env" ]]; then
     printf "PORT=3000\n"
     printf "DB_PATH=%s/data/krikbuzz.db\n" "$APP_DIR"
     printf "SIMULATOR=on\n"
+    printf "TRUST_PROXY=1\n"
     printf "JWT_SECRET=%s\n" "$(openssl rand -hex 32)"
     printf "ADMIN_EMAIL=admin@krikbuzz.live\n"
     printf "ADMIN_PASSWORD=%s\n" "$(openssl rand -hex 10)"
@@ -53,8 +55,22 @@ if [[ ! -f "$APP_DIR/.env" ]]; then
 else
   echo "==> Cleaning whitespace in existing .env"
   sed -i 's/\r$//; s/^[[:space:]]*//' "$APP_DIR/.env"
+  if ! grep -q '^TRUST_PROXY=' "$APP_DIR/.env"; then
+    printf "\nTRUST_PROXY=1\n" >> "$APP_DIR/.env"
+  fi
 fi
 chmod 600 "$APP_DIR/.env"
+
+for required_key in PORT DB_PATH JWT_SECRET; do
+  if ! grep -q "^${required_key}=.\+" "$APP_DIR/.env"; then
+    echo "Missing required key ${required_key} in ${APP_DIR}/.env" >&2
+    exit 1
+  fi
+done
+
+DB_FILE="$(grep '^DB_PATH=' "$APP_DIR/.env" | tail -n1 | cut -d= -f2-)"
+mkdir -p "$(dirname "$DB_FILE")"
+APP_PORT="$(grep '^PORT=' "$APP_DIR/.env" | tail -n1 | cut -d= -f2-)"
 
 echo "==> Installing dependencies and building"
 npm ci
@@ -82,10 +98,10 @@ sudo systemctl daemon-reload
 sudo systemctl enable krikbuzz
 sudo systemctl restart krikbuzz
 
-echo "==> Waiting for /api/health"
+echo "==> Waiting for /api/health on 127.0.0.1:${APP_PORT}"
 HEALTHY=0
-for _ in $(seq 1 15); do
-  if curl -fsS http://127.0.0.1:3000/api/health >/dev/null 2>&1; then
+for _ in $(seq 1 20); do
+  if curl -fsS "http://127.0.0.1:${APP_PORT}/api/health" >/dev/null 2>&1; then
     HEALTHY=1
     break
   fi
@@ -96,7 +112,7 @@ if [[ "$HEALTHY" -ne 1 ]]; then
   sudo journalctl -u krikbuzz -n 30 --no-pager >&2
   exit 1
 fi
-echo "==> Health OK: $(curl -fsS http://127.0.0.1:3000/api/health)"
+echo "==> Health OK: $(curl -fsS "http://127.0.0.1:${APP_PORT}/api/health")"
 
 if [[ -z "$DOMAIN" ]]; then
   TOKEN="$(curl -fsS -m 2 -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60' 2>/dev/null || true)"
@@ -113,8 +129,17 @@ if [[ -z "$DOMAIN" ]]; then
   exit 0
 fi
 
-echo "==> Configuring Nginx for ${DOMAIN}"
-sudo tee /etc/nginx/sites-available/krikbuzz >/dev/null <<EOF
+NGINX_SITE="/etc/nginx/sites-available/krikbuzz"
+HAS_CERTBOT=0
+if [[ -f "$NGINX_SITE" ]] && grep -q "managed by Certbot" "$NGINX_SITE"; then
+  HAS_CERTBOT=1
+fi
+
+if [[ "$HAS_CERTBOT" -eq 1 ]]; then
+  echo "==> Existing Certbot TLS config detected in ${NGINX_SITE}; preserving it"
+else
+  echo "==> Configuring Nginx for ${DOMAIN}"
+  sudo tee "$NGINX_SITE" >/dev/null <<EOF
 map \$http_upgrade \$connection_upgrade {
     default upgrade;
     ''      close;
@@ -125,8 +150,9 @@ server {
     server_name ${DOMAIN};
 
     location / {
-        proxy_pass http://127.0.0.1:3000;
+        proxy_pass http://127.0.0.1:${APP_PORT};
         proxy_http_version 1.1;
+        proxy_buffering off;
         proxy_set_header Host \$host;
         proxy_set_header X-Real-IP \$remote_addr;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
@@ -137,13 +163,17 @@ server {
     }
 }
 EOF
+fi
 
-sudo ln -sf /etc/nginx/sites-available/krikbuzz /etc/nginx/sites-enabled/krikbuzz
+sudo ln -sf "$NGINX_SITE" /etc/nginx/sites-enabled/krikbuzz
 sudo rm -f /etc/nginx/sites-enabled/default
 sudo nginx -t
-sudo systemctl reload nginx
+sudo systemctl enable --now nginx
+sudo systemctl reload-or-restart nginx
 
-if [[ -n "$CERT_EMAIL" ]]; then
+if [[ "$HAS_CERTBOT" -eq 1 ]]; then
+  echo "==> Live URL: https://${DOMAIN}"
+elif [[ -n "$CERT_EMAIL" ]]; then
   echo "==> Enabling HTTPS with Certbot for ${DOMAIN}"
   sudo certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos -m "$CERT_EMAIL" --redirect
   echo "==> Live URL: https://${DOMAIN}"
