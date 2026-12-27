@@ -43,7 +43,7 @@ export function EventFlash({ flash }: EventFlashProps) {
     <div
       aria-live={flash?.kind === "wicket" ? "assertive" : "polite"}
       aria-atomic="true"
-      className="pointer-events-none fixed top-28 right-3 z-50 md:top-[5.25rem] md:left-1/2 md:right-auto md:-translate-x-1/2"
+      className="pointer-events-none fixed top-16 right-3 z-50 md:top-[5.25rem] md:left-1/2 md:right-auto md:-translate-x-1/2"
     >
       <AnimatePresence mode="wait">
         {flash && style && (

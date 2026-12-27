@@ -4,13 +4,13 @@ import { join } from "node:path";
 import { DUMMY_HASH, hashPassword, hashPasswordAsync, issueToken, requireRole, User, verifyPasswordAsync } from "./auth";
 import { Ball, ballsSince, db, lastBall, scoreAt, transaction } from "./db";
 import { createHub } from "./hub";
-import { classify, isAllowed } from "./llm";
+import { classify, isAllowed, isLlmConfigured } from "./llm";
 import { leaderboard, nextOver, predictionsBy } from "./predictions";
 import { notifyWicket, pushKey, subscribe } from "./push";
 import { createRateLimiter } from "./rateLimit";
 import { bucketLabels, MAX_LEGAL_BALLS, teamNames } from "./scoring";
 import { createSimulator } from "./sim";
-import { answer, latestSummary } from "./stats";
+import { answer, currentPlayers, latestSummary } from "./stats";
 
 const MATCH = "demo";
 class HttpError extends Error { constructor(readonly status: number, message: string) { super(message); } }
@@ -151,17 +151,17 @@ app.post("/api/matches/:id/chat", fan, async (req, res) => {
   if (!allowed) throw new HttpError(422, "Message blocked by moderation");
   db.prepare("INSERT INTO chat(matchId,name,text) VALUES(?,?,?)").run(MATCH, user.name, message);
   broadcast({ type: "chat", name: user.name, text: message });
-  res.status(201).json({ ok: true });
+  res.status(201).json({ ok: true, mode: isLlmConfigured() ? "llm" : "rules" });
 });
 
 app.post("/api/matches/:id/ask", fan, async (req, res) => {
   const question = text(req.body?.question, "question", 200);
   if (!askLimit(String((res.locals.user as User).id))) throw new HttpError(429, "Wait a few seconds before asking again");
-  const intent = await classify(question).catch((error: unknown) => {
+  const intent = await classify(question, currentPlayers(MATCH)).catch((error: unknown) => {
     console.error("ask:", error);
     throw new HttpError(503, "Ask is unavailable, try again");
   });
-  res.json({ answer: answer(MATCH, intent, question) });
+  res.json({ answer: answer(MATCH, intent, question), mode: isLlmConfigured() ? "llm" : "rules" });
 });
 
 app.get("/api/matches/:id/predictions/me", fan, (_req, res) => {

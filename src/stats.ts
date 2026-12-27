@@ -44,6 +44,14 @@ function partnership(ball: Ball): number {
   return ball.totalRuns - (fall?.totalRuns ?? 0);
 }
 
+export function currentPlayers(matchId: string): string[] {
+  const latest = lastBall(matchId);
+  if (!latest) return [];
+  const rows = db.prepare(`SELECT batter, bowler FROM balls WHERE ${inningsFilter}`)
+    .all(...keyOf(latest)) as unknown as { batter: string; bowler: string }[];
+  return [...new Set(rows.flatMap((r) => [r.batter, r.bowler]))];
+}
+
 export function answer(matchId: string, intent: Intent, question: string): string {
   const refusal = "I can't answer that from the current innings data.";
   const latest = lastBall(matchId);
