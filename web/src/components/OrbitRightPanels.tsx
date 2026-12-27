@@ -1,4 +1,5 @@
 import { Gauge, Target, TrendingUp, Trophy } from "lucide-react";
+import type { ReactNode } from "react";
 import {
   TOTAL_INNINGS_BALLS,
   cn,
@@ -25,6 +26,7 @@ export interface OrbitRightPanelsProps {
   onViewFeed: () => void;
   onViewStandings: () => void;
   onViewPredict: () => void;
+  aiToggle?: ReactNode;
 }
 
 const SPARK_W = 54;
@@ -244,6 +246,7 @@ export function OrbitRightPanels({
   onViewFeed,
   onViewStandings,
   onViewPredict,
+  aiToggle,
 }: OrbitRightPanelsProps) {
   const legalBalls = score ? legalBallsFromOvers(score.overs) : 0;
   const progressRatio = Math.max(
@@ -442,13 +445,16 @@ export function OrbitRightPanels({
           <h2 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-muted">
             Recent balls
           </h2>
-          <button
-            type="button"
-            onClick={onViewFeed}
-            className="rounded-full px-1.5 py-0.5 text-[11px] font-medium text-ink-dim transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-          >
-            View all
-          </button>
+          <div className="flex items-center gap-1.5">
+            {aiToggle}
+            <button
+              type="button"
+              onClick={onViewFeed}
+              className="rounded-full px-1.5 py-0.5 text-[11px] font-medium text-ink-dim transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            >
+              View all
+            </button>
+          </div>
         </header>
 
         {recentBalls.length === 0 ? (

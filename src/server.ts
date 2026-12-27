@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { DUMMY_HASH, hashPassword, hashPasswordAsync, issueToken, requireRole, User, verifyPasswordAsync } from "./auth";
 import { Ball, ballsSince, db, lastBall, scoreAt, transaction } from "./db";
 import { createHub } from "./hub";
-import { classify, isAllowed, isLlmConfigured } from "./llm";
+import { classify, getAiCommentaryState, isAllowed, isLlmConfigured, setAiCommentaryEnabled } from "./llm";
 import { DEFAULT_MATCH_ID, getMatch, MATCH_BY_ID, MATCHES, type MatchMeta } from "./matches";
 import { leaderboard, nextOver, predictionsBy } from "./predictions";
 import { notifyWicket, pushKey, subscribe } from "./push";
@@ -101,10 +101,20 @@ const loginIpLimit = createRateLimiter(30, 60_000);
 const loginLimit = createRateLimiter(10, 60_000);
 const chatLimit = createRateLimiter(5, 10_000);
 const askLimit = createRateLimiter(5, 10_000);
+const aiToggleLimit = createRateLimiter(20, 60_000);
 
 app.use(express.json({ limit: "4kb" }), express.static(join(process.cwd(), "public")));
 app.use("/api/auth", (_req, res, next) => { res.setHeader("Cache-Control", "no-store"); next(); });
 app.get("/api/health", (_req, res) => { res.json({ status: "ok" }); });
+app.get("/api/commentary/ai", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json(getAiCommentaryState());
+});
+app.post("/api/commentary/ai", (req, res) => {
+  if (!aiToggleLimit(req.ip ?? "")) throw new HttpError(429, "Too many toggles, wait a moment");
+  if (typeof req.body?.enabled !== "boolean") throw new HttpError(400, "enabled must be a boolean");
+  res.json(setAiCommentaryEnabled(req.body.enabled));
+});
 
 const findUser = (email: string) =>
   db.prepare("SELECT id,email,name,role,hash FROM users WHERE email=?").get(email) as unknown as (User & { hash: string }) | undefined;

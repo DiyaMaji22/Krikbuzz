@@ -23,6 +23,7 @@ import {
 } from "./lib/api";
 import { MATCH_ID, THEME_ORDER, cn } from "./lib/utils";
 import { useMatchLive } from "./hooks/useMatchLive";
+import { AiCommentaryToggle } from "./components/AiCommentaryToggle";
 import { AskCard } from "./components/AskCard";
 import { AuthDialog } from "./components/AuthDialog";
 import { BallFeed } from "./components/BallFeed";
@@ -127,6 +128,12 @@ export function App() {
     tone: "ok" | "error" | "muted";
     message: string;
   } | null>(null);
+  const [aiCommentary, setAiCommentary] = useState<{
+    enabled: boolean;
+    available: boolean;
+    expiresAt: number | null;
+  }>({ enabled: false, available: false, expiresAt: null });
+  const [aiBusy, setAiBusy] = useState(false);
   const alertsPendingRef = useRef(false);
   const simPendingRef = useRef(false);
 
@@ -180,6 +187,50 @@ export function App() {
       console.error("service worker:", error);
     });
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    api<{ enabled: boolean; available: boolean; expiresAt: number | null }>(
+      "/commentary/ai",
+    )
+      .then((state) => {
+        if (active) setAiCommentary(state);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!aiCommentary.enabled || !aiCommentary.expiresAt) return;
+    const delay = Math.max(250, aiCommentary.expiresAt - Date.now() + 250);
+    const timer = window.setTimeout(() => {
+      api<{ enabled: boolean; available: boolean; expiresAt: number | null }>(
+        "/commentary/ai",
+      )
+        .then((state) => setAiCommentary(state))
+        .catch(() => setAiCommentary((prev) => ({ ...prev, enabled: false, expiresAt: null })));
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [aiCommentary.enabled, aiCommentary.expiresAt]);
+
+  const handleToggleAiCommentary = useCallback(async () => {
+    if (aiBusy || !aiCommentary.available) return;
+    setAiBusy(true);
+    try {
+      const next = await api<{
+        enabled: boolean;
+        available: boolean;
+        expiresAt: number | null;
+      }>("/commentary/ai", { enabled: !aiCommentary.enabled });
+      setAiCommentary(next);
+    } catch {
+      // Leave current state intact on network error
+    } finally {
+      setAiBusy(false);
+    }
+  }, [aiBusy, aiCommentary.available, aiCommentary.enabled]);
 
   const handleOpenAuth = useCallback(() => {
     setAuthOpen(true);
@@ -559,6 +610,15 @@ export function App() {
                         onViewFeed={() => handleSelectSection("feed")}
                         onViewStandings={() => handleSelectSection("standings")}
                         onViewPredict={() => handleSelectSection("predict")}
+                        aiToggle={
+                          <AiCommentaryToggle
+                            compact
+                            enabled={aiCommentary.enabled}
+                            available={aiCommentary.available}
+                            busy={aiBusy}
+                            onToggle={handleToggleAiCommentary}
+                          />
+                        }
                       />
                     </div>
 
@@ -599,7 +659,17 @@ export function App() {
 
                 {section === "feed" && (
                   <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_332px]">
-                    <BallFeed feed={live.feed} />
+                    <BallFeed
+                      feed={live.feed}
+                      aiToggle={
+                        <AiCommentaryToggle
+                          enabled={aiCommentary.enabled}
+                          available={aiCommentary.available}
+                          busy={aiBusy}
+                          onToggle={handleToggleAiCommentary}
+                        />
+                      }
+                    />
                     <OrbitRightPanels
                       score={live.score}
                       overRuns={overRuns}
@@ -610,6 +680,15 @@ export function App() {
                       onViewFeed={() => handleSelectSection("feed")}
                       onViewStandings={() => handleSelectSection("standings")}
                       onViewPredict={() => handleSelectSection("predict")}
+                      aiToggle={
+                        <AiCommentaryToggle
+                          compact
+                          enabled={aiCommentary.enabled}
+                          available={aiCommentary.available}
+                          busy={aiBusy}
+                          onToggle={handleToggleAiCommentary}
+                        />
+                      }
                     />
                   </div>
                 )}

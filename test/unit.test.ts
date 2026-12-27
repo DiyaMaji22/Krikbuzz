@@ -146,3 +146,73 @@ test("localClassify maps questions to grounded intents and refuses out-of-scope"
     if (prevKey !== undefined) process.env.LLM_API_KEY = prevKey;
   }
 });
+
+test("AI commentary toggle defaults off and only enables when LLM is configured", async () => {
+  const {
+    commentate,
+    fallbackLine,
+    getAiCommentaryState,
+    setAiCommentaryEnabled,
+  } = await import("../src/llm.js");
+  const prevUrl = process.env.LLM_URL;
+  const prevKey = process.env.LLM_API_KEY;
+  const prevModel = process.env.LLM_MODEL;
+
+  try {
+    delete process.env.LLM_API_KEY;
+    assert.deepEqual(getAiCommentaryState(), {
+      enabled: false,
+      available: false,
+      expiresAt: null,
+    });
+    assert.deepEqual(setAiCommentaryEnabled(true), {
+      enabled: false,
+      available: false,
+      expiresAt: null,
+    });
+
+    process.env.LLM_URL = "http://127.0.0.1:9/chat";
+    process.env.LLM_API_KEY = "test-key";
+    process.env.LLM_MODEL = "test-model";
+    assert.equal(getAiCommentaryState().enabled, false);
+    assert.equal(getAiCommentaryState().available, true);
+
+    const sampleBall = {
+      seq: 1,
+      cycle: 1,
+      innings: 1,
+      over: 1,
+      overNo: 1,
+      ballNo: 1,
+      batter: "Arjun",
+      bowler: "Ravi",
+      batterRuns: 4,
+      runs: 4,
+      extra: null,
+      wicket: 0 as const,
+      totalRuns: 4,
+      totalWickets: 0,
+      totalLegal: 1,
+      target: null,
+      commentary: null,
+      matchId: "demo",
+    };
+    assert.equal(await commentate(sampleBall), fallbackLine(sampleBall));
+
+    const enabled = setAiCommentaryEnabled(true);
+    assert.equal(enabled.enabled, true);
+    assert.equal(enabled.available, true);
+    assert.ok(typeof enabled.expiresAt === "number" && enabled.expiresAt > Date.now());
+
+    const disabled = setAiCommentaryEnabled(false);
+    assert.equal(disabled.enabled, false);
+    assert.equal(disabled.expiresAt, null);
+  } finally {
+    if (prevUrl === undefined) delete process.env.LLM_URL;
+    else process.env.LLM_URL = prevUrl;
+    if (prevKey === undefined) delete process.env.LLM_API_KEY;
+    else process.env.LLM_API_KEY = prevKey;
+    if (prevModel === undefined) delete process.env.LLM_MODEL;
+    else process.env.LLM_MODEL = prevModel;
+  }
+});

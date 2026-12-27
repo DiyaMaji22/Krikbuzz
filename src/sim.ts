@@ -1,5 +1,5 @@
 import { Ball, db, lastBall, transaction } from "./db";
-import { commentate, fallbackLine } from "./llm";
+import { commentate, fallbackLine, isAiCommentaryEnabled } from "./llm";
 import { clearPriorCycles, clearUnsettledAfter, settleOver } from "./predictions";
 import { isInningsOver } from "./scoring";
 import { summarize } from "./stats";
@@ -82,7 +82,7 @@ export function createSimulator(matchId: string, publish: (event: SimEvent) => v
       }
     }).catch((error: unknown) => console.error("commentary publish:", error));
     if (inningsComplete) {
-      void summarize(ball, hasViewers(), teamLabels)
+      void summarize(ball, hasViewers() && isAiCommentaryEnabled(), teamLabels)
         .then((summary) => {
           if (summary.applied) {
             publish({ type: "summary", headline: summary.headline, highlights: summary.highlights });

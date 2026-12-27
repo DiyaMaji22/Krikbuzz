@@ -74,14 +74,42 @@ export async function writeLine(
   }
 }
 
+export const isLlmConfigured = (): boolean =>
+  Boolean(process.env.LLM_URL && process.env.LLM_API_KEY && process.env.LLM_MODEL);
+
+const AI_COMMENTARY_TTL_MS = 5 * 60_000;
+let aiCommentaryUntil = process.env.LLM_COMMENTARY === "on" ? Number.POSITIVE_INFINITY : 0;
+
+export interface AiCommentaryState {
+  enabled: boolean;
+  available: boolean;
+  expiresAt: number | null;
+}
+
+export function getAiCommentaryState(): AiCommentaryState {
+  const available = isLlmConfigured();
+  if (!available) return { enabled: false, available: false, expiresAt: null };
+  if (aiCommentaryUntil !== Number.POSITIVE_INFINITY && aiCommentaryUntil <= Date.now()) {
+    aiCommentaryUntil = 0;
+  }
+  const enabled = aiCommentaryUntil > Date.now();
+  const expiresAt = enabled && Number.isFinite(aiCommentaryUntil) ? aiCommentaryUntil : null;
+  return { enabled, available: true, expiresAt };
+}
+
+export const isAiCommentaryEnabled = (): boolean => getAiCommentaryState().enabled;
+
+export function setAiCommentaryEnabled(enabled: boolean): AiCommentaryState {
+  aiCommentaryUntil = enabled && isLlmConfigured() ? Date.now() + AI_COMMENTARY_TTL_MS : 0;
+  return getAiCommentaryState();
+}
+
 export function commentate(ball: Ball): Promise<string> {
+  if (!isAiCommentaryEnabled()) return Promise.resolve(fallbackLine(ball));
   const { batter, bowler, runs, extra, wicket } = ball;
   return writeLine("Write one short cricket commentary line using only this delivery. No digits, statistics or match situation.",
     JSON.stringify({ batter, bowler, runs, extra, wicket: Boolean(wicket) }), fallbackLine(ball));
 }
-
-export const isLlmConfigured = (): boolean =>
-  Boolean(process.env.LLM_URL && process.env.LLM_API_KEY && process.env.LLM_MODEL);
 
 const INVISIBLE_CHARS = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
 const LEET_MAP: Record<string, string> = {

@@ -1,5 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Activity, ArrowRight } from "lucide-react";
+import type { ReactNode } from "react";
 import { cn, formatFallbackCommentary, outcomeOf } from "../lib/utils";
 import type { BallMessage, FeedEntry, OutcomeKind } from "../types";
 import { BallChip, Card, EmptyState, SectionHeader } from "./ui/primitives";
@@ -8,6 +9,7 @@ export interface BallFeedProps {
   feed: FeedEntry[];
   compact?: boolean;
   onSeeAll?: () => void;
+  aiToggle?: ReactNode;
 }
 
 const ACCENT_STYLES: Partial<Record<OutcomeKind, string>> = {
@@ -39,7 +41,7 @@ function compactDelta(
   return { text: `+${ball.runs}`, tone: "text-ink-muted" };
 }
 
-export function BallFeed({ feed, compact = false, onSeeAll }: BallFeedProps) {
+export function BallFeed({ feed, compact = false, onSeeAll, aiToggle }: BallFeedProps) {
   const reducedMotion = useReducedMotion();
 
   if (compact) {
@@ -136,7 +138,7 @@ export function BallFeed({ feed, compact = false, onSeeAll }: BallFeedProps) {
       <SectionHeader
         icon={<Activity className="h-4 w-4" aria-hidden="true" />}
         title="Ball by ball"
-        meta="Live stream"
+        meta={aiToggle ?? "Live stream"}
       />
 
       {feed.length === 0 ? (
