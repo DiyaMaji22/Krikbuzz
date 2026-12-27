@@ -1,0 +1,35 @@
+---
+# Ansible playbook for Krikbuzz Live (Ubuntu, no Docker, Nginx + systemd + optional Certbot).
+# Usage:
+#   cp deploy/inventory.ini.example deploy/inventory.ini   # add your EC2 IP + .pem path
+#   ansible-playbook -i deploy/inventory.ini deploy/playbook.yml \
+#     -e "domain=YOUR_IP.sslip.io cert_email=you@example.com"
+
+- name: Deploy Krikbuzz Live
+  hosts: krikbuzz
+  become: false
+  vars:
+    repo_url: "https://github.com/DiyaMaji22/Krikbuzz.git"
+    repo_branch: "main"
+    app_dir: "/home/{{ ansible_user }}/krikbuzz"
+    domain: ""
+    cert_email: ""
+
+  tasks:
+    - name: Clone or update repository
+      ansible.builtin.git:
+        repo: "{{ repo_url }}"
+        dest: "{{ app_dir }}"
+        version: "{{ repo_branch }}"
+        update: true
+
+    - name: Run idempotent EC2 setup script
+      ansible.builtin.command:
+        cmd: "bash scripts/setup-ec2.sh '{{ domain }}' '{{ cert_email }}'"
+        chdir: "{{ app_dir }}"
+      register: setup_result
+      changed_when: true
+
+    - name: Show deployment summary
+      ansible.builtin.debug:
+        var: setup_result.stdout_lines
