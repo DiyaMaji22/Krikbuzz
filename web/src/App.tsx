@@ -56,11 +56,46 @@ class BgErrorBoundary extends Component<
 }
 
 const THEME_STORAGE_KEY = "krikbuzz-theme";
+const SELECTED_MATCHES_KEY = "krikbuzz-selected-matches";
 const VALID_THEMES: ReadonlySet<ThemeId> = new Set<ThemeId>(THEME_ORDER);
 const DEFAULT_THEME: ThemeId = "obsidian-silver";
 const SW_READY_TIMEOUT_MS = 5000;
 
 type AppView = "select" | "loading" | "arena";
+
+function readInitialMatchFromUrl(): string | null {
+  if (typeof window === "undefined") return null;
+  const param = new URLSearchParams(window.location.search).get("match")?.trim();
+  return param || null;
+}
+
+function readInitialSelectedIds(urlMatch: string | null): string[] {
+  if (typeof window !== "undefined") {
+    try {
+      const raw = window.sessionStorage.getItem(SELECTED_MATCHES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed)) {
+          const valid = parsed.filter((id): id is string => typeof id === "string" && id.length > 0);
+          if (urlMatch && !valid.includes(urlMatch)) return [urlMatch, ...valid];
+          if (valid.length > 0) return valid;
+        }
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+  return [urlMatch ?? MATCH_ID];
+}
+
+function syncMatchUrl(matchId: string | null, mode: "push" | "replace"): void {
+  if (typeof window === "undefined") return;
+  const url = new URL(window.location.href);
+  if (matchId) url.searchParams.set("match", matchId);
+  else url.searchParams.delete("match");
+  if (url.toString() === window.location.href) return;
+  window.history[mode === "push" ? "pushState" : "replaceState"]({}, "", url.toString());
+}
 
 function readInitialTheme(): ThemeId {
   if (typeof window === "undefined") return DEFAULT_THEME;
@@ -77,9 +112,14 @@ function readInitialTheme(): ThemeId {
 
 export function App() {
   const [theme, setTheme] = useState<ThemeId>(readInitialTheme);
-  const [view, setView] = useState<AppView>("select");
-  const [selectedIds, setSelectedIds] = useState<string[]>([MATCH_ID]);
-  const [activeMatchId, setActiveMatchId] = useState<string>(MATCH_ID);
+  const [initialUrlMatch] = useState<string | null>(readInitialMatchFromUrl);
+  const [view, setView] = useState<AppView>(initialUrlMatch ? "arena" : "select");
+  const [selectedIds, setSelectedIds] = useState<string[]>(() =>
+    readInitialSelectedIds(initialUrlMatch),
+  );
+  const [activeMatchId, setActiveMatchId] = useState<string>(
+    initialUrlMatch ?? MATCH_ID,
+  );
   const [section, setSection] = useState<NavSection>("home");
   const [user, setUser] = useState<User | null>(() => loadStoredUser());
   const [authOpen, setAuthOpen] = useState(false);
@@ -105,6 +145,35 @@ export function App() {
       if (canvasColor) meta.setAttribute("content", canvasColor);
     }
   }, [theme]);
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem(
+        SELECTED_MATCHES_KEY,
+        JSON.stringify(selectedIds),
+      );
+    } catch {
+      // Ignore storage access errors
+    }
+  }, [selectedIds]);
+
+  useEffect(() => {
+    const onPopState = () => {
+      const urlMatch = readInitialMatchFromUrl();
+      if (urlMatch) {
+        setActiveMatchId(urlMatch);
+        setSelectedIds((prev) =>
+          prev.includes(urlMatch) ? prev : [...prev, urlMatch],
+        );
+        setSection("home");
+        setView("arena");
+      } else {
+        setView("select");
+      }
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   useEffect(() => {
     navigator.serviceWorker?.register("/sw.js").catch((error: unknown) => {
@@ -206,6 +275,7 @@ export function App() {
       setActiveMatchId(target);
       setSection("home");
       setView("loading");
+      syncMatchUrl(target, "push");
       window.scrollTo({ top: 0 });
     },
     [selectedIds],
@@ -217,12 +287,14 @@ export function App() {
 
   const handleOpenMatches = useCallback(() => {
     setView("select");
+    syncMatchUrl(null, "push");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
   const handleSwitchMatch = useCallback((matchId: string) => {
     setActiveMatchId(matchId);
     setSection("home");
+    syncMatchUrl(matchId, "replace");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 

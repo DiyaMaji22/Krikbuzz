@@ -61,53 +61,53 @@
 
 [data-theme="alabaster-silver"] {
   color-scheme: light;
-  --t-canvas: #f4f4f5;
-  --t-canvas-elevated: #ececef;
-  --t-surface: rgba(255, 255, 255, 0.9);
-  --t-surface-strong: #ffffff;
-  --t-surface-inset: rgba(24, 24, 27, 0.05);
-  --t-line: rgba(24, 24, 27, 0.1);
-  --t-line-strong: rgba(24, 24, 27, 0.22);
+  --t-canvas: #dff2fc;
+  --t-canvas-elevated: #cce9f8;
+  --t-surface: rgba(255, 255, 255, 0.84);
+  --t-surface-strong: rgba(255, 255, 255, 0.96);
+  --t-surface-inset: rgba(14, 116, 168, 0.06);
+  --t-line: rgba(12, 54, 82, 0.12);
+  --t-line-strong: rgba(12, 54, 82, 0.24);
 
-  --t-ink: #09090b;
-  --t-ink-muted: #52525b;
-  --t-ink-dim: #5c5c66;
+  --t-ink: #081826;
+  --t-ink-muted: #32546e;
+  --t-ink-dim: #466982;
 
-  --t-brand: #27272a;
-  --t-brand-deep: #52525b;
-  --t-brand-soft: rgba(24, 24, 27, 0.07);
+  --t-brand: #0c2c45;
+  --t-brand-deep: #1e4b6b;
+  --t-brand-soft: rgba(14, 165, 233, 0.1);
   --t-brand-ink: #ffffff;
 
-  --t-complement: #18181b;
-  --t-complement-bright: #3f3f46;
-  --t-complement-soft: rgba(24, 24, 27, 0.06);
+  --t-complement: #0f293e;
+  --t-complement-bright: #1c415e;
+  --t-complement-soft: rgba(14, 116, 168, 0.08);
   --t-complement-ink: #ffffff;
 
-  --t-focus: #09090b;
-  --t-focus-text: #09090b;
-  --t-focus-soft: rgba(24, 24, 27, 0.08);
+  --t-focus: #081826;
+  --t-focus-text: #0c3b5e;
+  --t-focus-soft: rgba(14, 165, 233, 0.14);
   --t-focus-ink: #ffffff;
-  --t-score-from: #09090b;
-  --t-score-to: #52525b;
+  --t-score-from: #071929;
+  --t-score-to: #2d6285;
 
-  --t-dot: rgba(24, 24, 27, 0.16);
-  --t-run: #52525b;
-  --t-four: #3f3f46;
-  --t-six: #09090b;
-  --t-wicket: #18181b;
-  --t-wicket-soft: rgba(24, 24, 27, 0.09);
-  --t-extra: #71717a;
-  --t-extra-soft: rgba(113, 113, 122, 0.14);
-  --t-success: #27272a;
+  --t-dot: rgba(12, 54, 82, 0.16);
+  --t-run: #2f5b78;
+  --t-four: #0e4a70;
+  --t-six: #071929;
+  --t-wicket: #0f293e;
+  --t-wicket-soft: rgba(12, 54, 82, 0.1);
+  --t-extra: #4e718c;
+  --t-extra-soft: rgba(78, 113, 140, 0.15);
+  --t-success: #0e5f6e;
 
-  --t-backdrop-1: rgba(255, 255, 255, 0.9);
-  --t-backdrop-2: rgba(161, 161, 170, 0.24);
-  --t-backdrop-3: rgba(212, 212, 216, 0.22);
-  --t-shadow-card: 0 18px 42px rgba(9, 9, 11, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.95);
-  --t-glow-brand: 0 8px 20px rgba(9, 9, 11, 0.12);
-  --t-glow-focus: 0 8px 22px rgba(9, 9, 11, 0.16);
-  --t-glow-complement: 0 8px 20px rgba(9, 9, 11, 0.14);
-  --t-glow-wicket: 0 8px 20px rgba(9, 9, 11, 0.18);
+  --t-backdrop-1: rgba(255, 255, 255, 0.88);
+  --t-backdrop-2: rgba(125, 211, 252, 0.42);
+  --t-backdrop-3: rgba(56, 189, 248, 0.24);
+  --t-shadow-card: 0 18px 42px rgba(7, 46, 77, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  --t-glow-brand: 0 8px 22px rgba(7, 46, 77, 0.16);
+  --t-glow-focus: 0 8px 24px rgba(14, 116, 168, 0.2);
+  --t-glow-complement: 0 8px 22px rgba(7, 46, 77, 0.18);
+  --t-glow-wicket: 0 8px 22px rgba(7, 46, 77, 0.2);
 }
 
 /* Alternate Theme: Sky Daylight — airy stadium day-match */

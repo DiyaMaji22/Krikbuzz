@@ -224,8 +224,8 @@ export function Topbar({
         <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
-            onClick={() => onSelectSection("home")}
-            aria-label="Krikbuzz Live home"
+            onClick={() => (onOpenMatches ? onOpenMatches() : onSelectSection("home"))}
+            aria-label="Krikbuzz Live home — browse all matches"
             className={cn(
               "flex shrink-0 items-center gap-2 rounded-full py-0.5 pr-1 text-left transition-opacity hover:opacity-85 sm:gap-2.5",
               "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
