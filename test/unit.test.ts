@@ -87,3 +87,62 @@ test("stats.answer covers all intents, refusals, regex escaping, and summary gua
   assert.equal(stale.applied, false);
   assert.equal(latestSummary("demo")?.headline, "Innings 1 complete: 12/1");
 });
+
+test("local moderation blocks abuse/obfuscation and allows normal cricket chat", async () => {
+  const { isLocallyBlocked, isAllowed } = await import("../src/llm.js");
+  const prevKey = process.env.LLM_API_KEY;
+  delete process.env.LLM_API_KEY;
+  try {
+    for (const bad of [
+      "fuck you",
+      "f.u.c.k off",
+      "f u c k",
+      "fuuuuuck",
+      "b1tch",
+      "you are a chutiya",
+      "bhenchod",
+      "mc",
+      "bc",
+      "kill yourself",
+      "send nudes",
+    ]) {
+      assert.equal(isLocallyBlocked(bad), true, `expected blocked: ${bad}`);
+      assert.equal(await isAllowed(bad), false, `expected disallowed: ${bad}`);
+    }
+    for (const ok of [
+      "hi",
+      "What a classic shot!",
+      "Pass the ball to Ravi",
+      "Great assessment by the umpire",
+      "Nice six off the last ball!",
+    ]) {
+      assert.equal(isLocallyBlocked(ok), false, `expected allowed: ${ok}`);
+      assert.equal(await isAllowed(ok), true, `expected allowed: ${ok}`);
+    }
+  } finally {
+    if (prevKey !== undefined) process.env.LLM_API_KEY = prevKey;
+  }
+});
+
+test("localClassify maps questions to grounded intents and refuses out-of-scope", async () => {
+  const { localClassify, classify } = await import("../src/llm.js");
+  const prevKey = process.env.LLM_API_KEY;
+  delete process.env.LLM_API_KEY;
+  try {
+    const players = ["Arjun", "Ravi", "Karan"];
+    assert.equal(localClassify("What is the current score?", players), "score");
+    assert.equal(localClassify("What is the run rate?", players), "run_rate");
+    assert.equal(localClassify("Who is the top scorer?", players), "top_scorer");
+    assert.equal(localClassify("Who has the most wickets?", players), "top_wicket_taker");
+    assert.equal(localClassify("What is the current partnership?", players), "partnership");
+    assert.equal(localClassify("How many runs in the last over?", players), "last_over");
+    assert.equal(localClassify("How is Arjun doing?", players), "player");
+    assert.equal(localClassify("Ravi stats", players), "player");
+    assert.equal(localClassify("How is Sachin doing?", players), "player");
+    assert.equal(await classify("Who will win tomorrow?", players), "unknown");
+    assert.equal(await classify("Predict next over", players), "unknown");
+    assert.equal(await classify("What was India's score?", players), "unknown");
+  } finally {
+    if (prevKey !== undefined) process.env.LLM_API_KEY = prevKey;
+  }
+});
