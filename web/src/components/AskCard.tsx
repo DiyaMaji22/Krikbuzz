@@ -1,6 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { Mic, MicOff, Send, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useVoiceInput } from "../hooks/useVoiceInput";
 import { ApiError, api } from "../lib/api";
 import { MATCH_ID, cn } from "../lib/utils";
 import { Badge, Button, Card, Input, SectionHeader, StatusNote } from "./ui/primitives";
@@ -13,41 +14,6 @@ const QUICK_QUESTIONS = [
   "Partnership",
   "Last over",
 ] as const;
-
-interface SpeechRecognitionResultLike {
-  readonly transcript: string;
-}
-
-interface SpeechRecognitionEventLike {
-  readonly results: ArrayLike<ArrayLike<SpeechRecognitionResultLike> | undefined>;
-}
-
-interface SpeechRecognitionErrorEventLike {
-  readonly error: string;
-}
-
-interface SpeechRecognitionLike {
-  lang: string;
-  interimResults: boolean;
-  maxAlternatives: number;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
-  onend: (() => void) | null;
-  start(): void;
-  stop(): void;
-  abort?(): void;
-}
-
-type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
-
-function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
-  if (typeof window === "undefined") return null;
-  const win = window as unknown as {
-    SpeechRecognition?: SpeechRecognitionCtor;
-    webkitSpeechRecognition?: SpeechRecognitionCtor;
-  };
-  return win.SpeechRecognition ?? win.webkitSpeechRecognition ?? null;
-}
 
 export interface AskCardProps {
   matchId?: string;
@@ -66,26 +32,20 @@ export function AskCard({
   const [answer, setAnswer] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [listening, setListening] = useState(false);
-  const [voiceSupported, setVoiceSupported] = useState(false);
   const pendingRef = useRef(false);
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+
+  const voice = useVoiceInput({
+    interimResults: false,
+    onStart: () => setError(null),
+    onResult: (transcript) => {
+      setQuestion(transcript);
+      void submitQuestion(transcript, true);
+    },
+    onError: (msg) => setError(msg),
+  });
 
   useEffect(() => {
-    setVoiceSupported(getSpeechRecognitionCtor() !== null);
     return () => {
-      const recognition = recognitionRef.current;
-      recognitionRef.current = null;
-      if (recognition) {
-        recognition.onresult = null;
-        recognition.onerror = null;
-        recognition.onend = null;
-        if (typeof recognition.abort === "function") {
-          recognition.abort();
-        } else {
-          recognition.stop();
-        }
-      }
       if (typeof window !== "undefined") {
         window.speechSynthesis?.cancel();
       }
@@ -157,51 +117,6 @@ export function AskCard({
     void submitQuestion(prompt, false);
   }
 
-  function toggleVoice() {
-    if (listening && recognitionRef.current) {
-      recognitionRef.current.stop();
-      setListening(false);
-      return;
-    }
-
-    const Engine = getSpeechRecognitionCtor();
-    if (!Engine) {
-      setError("Voice input is not supported in this browser.");
-      return;
-    }
-
-    const recognition = new Engine();
-    recognition.lang = "en-IN";
-    recognition.interimResults = false;
-    recognition.maxAlternatives = 1;
-
-    recognition.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript?.trim();
-      if (!transcript) return;
-      setQuestion(transcript);
-      void submitQuestion(transcript, true);
-    };
-
-    recognition.onerror = (event) => {
-      setListening(false);
-      setError(`Voice input failed: ${event.error}`);
-    };
-
-    recognition.onend = () => {
-      setListening(false);
-    };
-
-    recognitionRef.current = recognition;
-    setError(null);
-    setListening(true);
-    try {
-      recognition.start();
-    } catch {
-      setListening(false);
-      setError("Could not start microphone.");
-    }
-  }
-
   return (
     <Card className="p-4 sm:p-5">
       <SectionHeader
@@ -241,16 +156,16 @@ export function AskCard({
               maxLength={200}
               className="min-w-0 flex-1"
             />
-            {voiceSupported && (
+            {voice.supported && (
               <Button
                 type="button"
-                variant={listening ? "complement" : "outline"}
+                variant={voice.listening ? "complement" : "outline"}
                 size="icon"
-                onClick={toggleVoice}
-                aria-label={listening ? "Stop voice input" : "Ask by voice"}
-                aria-pressed={listening}
+                onClick={voice.toggle}
+                aria-label={voice.listening ? "Stop voice input" : "Ask by voice"}
+                aria-pressed={voice.listening}
               >
-                {listening ? (
+                {voice.listening ? (
                   <MicOff className="h-4 w-4" aria-hidden="true" />
                 ) : (
                   <Mic className="h-4 w-4" aria-hidden="true" />
@@ -272,7 +187,7 @@ export function AskCard({
           role="status"
           aria-live="polite"
           aria-atomic="true"
-          className={loading || answer || listening ? "mt-3" : undefined}
+          className={loading || answer || voice.listening ? "mt-3" : undefined}
         >
           <AnimatePresence mode="wait">
             {loading ? (
@@ -297,7 +212,7 @@ export function AskCard({
               >
                 {answer}
               </motion.div>
-            ) : listening ? (
+            ) : voice.listening ? (
               <motion.div
                 key="listening"
                 initial={{ opacity: 0, y: 6 }}
