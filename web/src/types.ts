@@ -37,6 +37,8 @@ export interface Over {
   over: number;
 }
 
+export type MatchCategory = "Franchise" | "International" | "Legends";
+
 export interface Match {
   id: string;
   title: string;
@@ -44,6 +46,9 @@ export interface Match {
   lastSeq: number;
   score: Score | null;
   nextOver: Over | null;
+  teams?: [string, string];
+  venue?: string;
+  category?: MatchCategory;
 }
 
 export interface Prediction {

@@ -24,8 +24,16 @@ export interface OrbitHeroProps {
   nextOver: Over | null;
   connection: ConnectionState;
   lastBall: BallMessage | null;
+  teams?: [string, string];
+  venue?: string;
   onPredictClick: () => void;
   onAskClick: () => void;
+}
+
+function shortTeamLabel(team: string): string {
+  return team
+    .replace(/\s+(?:XI|A|Meteors|Panthers|Bolts|Chargers|Knights|Hurricanes|Dynamos|Royals|Aces|Legends|Patriots|Giants|Kings|Strikers|Spartans|Superstars|Mariners|Lions)$/i, "")
+    .trim();
 }
 
 const CONNECTION_LABELS: Record<ConnectionState, { label: string; dot: string }> = {
@@ -133,6 +141,8 @@ export function OrbitHero({
   nextOver,
   connection,
   lastBall,
+  teams,
+  venue,
   onPredictClick,
   onAskClick,
 }: OrbitHeroProps) {
@@ -163,6 +173,9 @@ export function OrbitHero({
           },
         };
 
+  const homeTeam = shortTeamLabel(teams?.[0] ?? "Mumbai Meteors");
+  const awayTeam = shortTeamLabel(teams?.[1] ?? "Punjab Panthers");
+
   return (
     <section
       aria-label="Live match centre"
@@ -177,7 +190,7 @@ export function OrbitHero({
             aria-hidden="true"
           />
           <span className="truncate tabular">
-            {conn.label} Match Centre · Innings {score?.innings ?? 1}
+            {venue ? `${venue} · ` : `${conn.label} Match Centre · `}Innings {score?.innings ?? 1}
           </span>
           <span
             aria-hidden="true"
@@ -191,8 +204,8 @@ export function OrbitHero({
             className="font-normal leading-[1.06] tracking-[-0.035em]"
             style={{ fontSize: "clamp(2.8rem, 5.1vw, 4.65rem)" }}
           >
-            <span className="block text-ink">Mumbai vs</span>
-            <span className="score-gradient -mb-1.5 block pb-1.5">Punjab.</span>
+            <span className="block text-ink">{homeTeam} vs</span>
+            <span className="score-gradient -mb-1.5 block pb-1.5">{awayTeam}.</span>
           </h1>
 
           <p className="max-w-[27rem] text-[14px] leading-[1.6] text-ink-muted sm:text-[15px]">

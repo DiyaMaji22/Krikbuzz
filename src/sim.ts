@@ -6,7 +6,7 @@ import { summarize } from "./stats";
 
 // Roughly two hours of replay, so history stays bounded
 const KEEP_CYCLES = 12;
-const teams = [
+const teams: [string[], string[]] = [
   ["Arjun", "Dev", "Kabir", "Ishan", "Rohan", "Vivaan", "Aarav", "Neel", "Yash", "Zaid", "Om"],
   ["Farhan", "Gurpreet", "Harsh", "Imran", "Jai", "Karan", "Lakshya", "Manav", "Nikhil", "Parth", "Ravi"],
 ];
@@ -17,7 +17,8 @@ export type SimEvent =
   | { type: "summary"; headline: string; highlights: string[] };
 
 export function createSimulator(matchId: string, publish: (event: SimEvent) => void,
-  hasViewers: () => boolean = () => true, random: () => number = Math.random) {
+  hasViewers: () => boolean = () => true, random: () => number = Math.random,
+  rosters: [string[], string[]] = teams, teamLabels?: readonly [string, string]) {
   // A restart opens a new cycle, so in-memory batting state never needs recovery
   let cycle = transaction(() => {
     const next = (lastBall(matchId)?.cycle ?? 0) + 1;
@@ -28,7 +29,7 @@ export function createSimulator(matchId: string, publish: (event: SimEvent) => v
   let target: number | null = null;
 
   function bowl(): Ball {
-    const batting = teams[innings - 1], bowling = teams[2 - innings];
+    const batting = rosters[innings - 1], bowling = rosters[2 - innings];
     const outcome = outcomes[Math.floor(random() * outcomes.length)];
     const extra = outcome === "wide" || outcome === "noball" ? outcome : null;
     const batterRuns = typeof outcome === "number" ? outcome : 0;
@@ -81,7 +82,7 @@ export function createSimulator(matchId: string, publish: (event: SimEvent) => v
       }
     }).catch((error: unknown) => console.error("commentary publish:", error));
     if (inningsComplete) {
-      void summarize(ball, hasViewers())
+      void summarize(ball, hasViewers(), teamLabels)
         .then((summary) => {
           if (summary.applied) {
             publish({ type: "summary", headline: summary.headline, highlights: summary.highlights });

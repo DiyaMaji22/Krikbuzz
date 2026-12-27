@@ -50,12 +50,18 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 }
 
 export interface AskCardProps {
+  matchId?: string;
   signedIn: boolean;
   onRequireAuth: () => void;
   onUnauthorized: () => void;
 }
 
-export function AskCard({ signedIn, onRequireAuth, onUnauthorized }: AskCardProps) {
+export function AskCard({
+  matchId = MATCH_ID,
+  signedIn,
+  onRequireAuth,
+  onUnauthorized,
+}: AskCardProps) {
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -111,7 +117,7 @@ export function AskCard({ signedIn, onRequireAuth, onUnauthorized }: AskCardProp
 
     try {
       const data = await api<{ answer: string }>(
-        `/matches/${MATCH_ID}/ask`,
+        `/matches/${encodeURIComponent(matchId)}/ask`,
         { question: trimmed },
         onUnauthorized,
       );

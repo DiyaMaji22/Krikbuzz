@@ -1,4 +1,5 @@
-import { MotionConfig } from "framer-motion";
+import { AnimatePresence, MotionConfig, motion } from "framer-motion";
+import { LayoutGrid } from "lucide-react";
 import {
   Component,
   Suspense,
@@ -11,7 +12,7 @@ import {
   type ErrorInfo,
   type ReactNode,
 } from "react";
-import type { BallMessage, NavSection, ThemeId, User } from "./types";
+import type { BallMessage, Match, NavSection, ThemeId, User } from "./types";
 import {
   ApiError,
   api,
@@ -20,7 +21,7 @@ import {
   loadStoredUser,
   saveSession,
 } from "./lib/api";
-import { MATCH_ID, THEME_ORDER } from "./lib/utils";
+import { MATCH_ID, THEME_ORDER, cn } from "./lib/utils";
 import { useMatchLive } from "./hooks/useMatchLive";
 import { AskCard } from "./components/AskCard";
 import { AuthDialog } from "./components/AuthDialog";
@@ -28,6 +29,8 @@ import { BallFeed } from "./components/BallFeed";
 import { ChatCard } from "./components/ChatCard";
 import { EventFlash } from "./components/EventFlash";
 import { LeaderboardCard } from "./components/LeaderboardCard";
+import { MatchLoadingScreen } from "./components/MatchLoadingScreen";
+import { MatchSelector } from "./components/MatchSelector";
 import { OrbitHero } from "./components/OrbitHero";
 import { OrbitRightPanels } from "./components/OrbitRightPanels";
 import { PredictCard } from "./components/PredictCard";
@@ -57,6 +60,8 @@ const VALID_THEMES: ReadonlySet<ThemeId> = new Set<ThemeId>(THEME_ORDER);
 const DEFAULT_THEME: ThemeId = "obsidian-silver";
 const SW_READY_TIMEOUT_MS = 5000;
 
+type AppView = "select" | "loading" | "arena";
+
 function readInitialTheme(): ThemeId {
   if (typeof window === "undefined") return DEFAULT_THEME;
   try {
@@ -72,6 +77,9 @@ function readInitialTheme(): ThemeId {
 
 export function App() {
   const [theme, setTheme] = useState<ThemeId>(readInitialTheme);
+  const [view, setView] = useState<AppView>("select");
+  const [selectedIds, setSelectedIds] = useState<string[]>([MATCH_ID]);
+  const [activeMatchId, setActiveMatchId] = useState<string>(MATCH_ID);
   const [section, setSection] = useState<NavSection>("home");
   const [user, setUser] = useState<User | null>(() => loadStoredUser());
   const [authOpen, setAuthOpen] = useState(false);
@@ -120,11 +128,24 @@ export function App() {
   }, [handleLogout]);
 
   const live = useMatchLive({
+    matchId: activeMatchId,
     onUnauthorized: handleLogout,
     userId: user?.id ?? null,
   });
 
-  const { nextOver, refreshMine } = live;
+  const { nextOver, refreshMine, allMatches } = live;
+
+  const activeMatchMeta: Match | undefined = useMemo(
+    () => allMatches.find((m) => m.id === activeMatchId) ?? allMatches[0],
+    [activeMatchId, allMatches],
+  );
+
+  const selectedMatches: Match[] = useMemo(() => {
+    const byId = new Map(allMatches.map((m) => [m.id, m]));
+    return selectedIds
+      .map((id) => byId.get(id))
+      .filter((m): m is Match => Boolean(m));
+  }, [allMatches, selectedIds]);
 
   const handleAuthenticated = useCallback((token: string, nextUser: User) => {
     saveSession(token, nextUser);
@@ -138,6 +159,7 @@ export function App() {
   }, []);
 
   const handleFocusAsk = useCallback(() => {
+    setView("arena");
     setSection("ask");
     window.scrollTo({ top: 0, behavior: "smooth" });
     window.setTimeout(() => {
@@ -146,6 +168,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
+    if (view !== "arena") return;
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -154,20 +177,67 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleFocusAsk]);
+  }, [handleFocusAsk, view]);
+
+  const handleToggleSelect = useCallback((matchId: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(matchId)
+        ? prev.filter((id) => id !== matchId)
+        : [...prev, matchId],
+    );
+  }, []);
+
+  const handleSelectAll = useCallback((ids: string[]) => {
+    setSelectedIds((prev) => Array.from(new Set([...prev, ...ids])));
+  }, []);
+
+  const handleClearSelection = useCallback(() => {
+    setSelectedIds([]);
+  }, []);
+
+  const handleEnterMatches = useCallback(
+    (primaryMatchId?: string) => {
+      const target = primaryMatchId ?? selectedIds[0] ?? MATCH_ID;
+      if (primaryMatchId) {
+        setSelectedIds((prev) =>
+          prev.includes(primaryMatchId) ? prev : [...prev, primaryMatchId],
+        );
+      }
+      setActiveMatchId(target);
+      setSection("home");
+      setView("loading");
+      window.scrollTo({ top: 0 });
+    },
+    [selectedIds],
+  );
+
+  const handleLoadingComplete = useCallback(() => {
+    setView("arena");
+  }, []);
+
+  const handleOpenMatches = useCallback(() => {
+    setView("select");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
+
+  const handleSwitchMatch = useCallback((matchId: string) => {
+    setActiveMatchId(matchId);
+    setSection("home");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, []);
 
   const handleLockPrediction = useCallback(
     async (bucket: string): Promise<string> => {
       if (!nextOver) throw new Error("Predictions are closed");
       await api(
-        `/matches/${MATCH_ID}/predictions`,
+        `/matches/${encodeURIComponent(activeMatchId)}/predictions`,
         { innings: nextOver.innings, over: nextOver.over, bucket },
         handleUnauthorized,
       );
       void refreshMine();
       return `Locked ${bucket} for over ${nextOver.over}`;
     },
-    [handleUnauthorized, nextOver, refreshMine],
+    [activeMatchId, handleUnauthorized, nextOver, refreshMine],
   );
 
   const handleEnableAlerts = useCallback(async () => {
@@ -239,7 +309,11 @@ export function App() {
     if (user?.role !== "admin" || simPendingRef.current) return;
     simPendingRef.current = true;
     try {
-      await api(`/matches/${MATCH_ID}/simulate`, {}, handleUnauthorized);
+      await api(
+        `/matches/${encodeURIComponent(activeMatchId)}/simulate`,
+        {},
+        handleUnauthorized,
+      );
     } catch (err) {
       if (!(err instanceof ApiError && err.status === 401)) {
         setAlertsStatus({
@@ -251,7 +325,7 @@ export function App() {
     } finally {
       simPendingRef.current = false;
     }
-  }, [handleUnauthorized, user?.role]);
+  }, [activeMatchId, handleUnauthorized, user?.role]);
 
   const overRuns = useMemo(
     () => live.overBalls.reduce((sum, b) => sum + b.runs, 0),
@@ -272,169 +346,259 @@ export function App() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="relative min-h-screen text-ink">
-        {/* Full-viewport Three.js cosmic solar system background */}
+        {/* Persistent full-viewport Three.js cosmic solar system background */}
         <BgErrorBoundary>
           <Suspense fallback={null}>
             <SolarSystemBg
               theme={theme}
-              flash={live.flash}
+              flash={view === "arena" ? live.flash : null}
               lastBallKind={lastBallKind}
-              showCenterSystem={section === "home"}
+              showCenterSystem={view === "arena" && section === "home"}
             />
           </Suspense>
         </BgErrorBoundary>
 
-        <EventFlash flash={live.flash} />
-
-        <Topbar
-          activeSection={section}
-          onSelectSection={handleSelectSection}
-          connection={live.connection}
-          user={user}
+        {/* Cinematic Three.js 3D loading transition */}
+        <MatchLoadingScreen
+          visible={view === "loading"}
           theme={theme}
-          onThemeChange={setTheme}
-          onOpenAuth={handleOpenAuth}
-          onLogout={handleLogout}
-          onEnableAlerts={handleEnableAlerts}
-          alertsStatus={alertsStatus}
-          canSimulate={user?.role === "admin"}
-          onSimulate={handleSimulate}
-          onSearchClick={handleFocusAsk}
+          matchTitle={activeMatchMeta?.title ?? "Loading match"}
+          venue={activeMatchMeta?.venue}
+          selectedCount={Math.max(1, selectedIds.length)}
+          onComplete={handleLoadingComplete}
         />
 
-        <main className="relative z-10 mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-3 pb-16 pt-2 sm:px-5 lg:px-7">
-          {section === "home" && (
-            <>
-              {/* Iconic ORBIT 3-zone cosmic cockpit directly over the 3D solar system */}
-              <div className="grid grid-cols-1 items-center gap-6 xl:min-h-[calc(100vh-5.75rem)] xl:grid-cols-[minmax(0,1fr)_332px]">
-                <OrbitHero
-                  loading={live.loadingMatch}
-                  score={live.score}
-                  overNo={live.currentOverNo}
-                  overRuns={overRuns}
-                  legalInOver={legalInOver}
-                  nextOver={live.nextOver}
-                  connection={live.connection}
-                  lastBall={lastBall}
-                  onPredictClick={() => handleSelectSection("predict")}
-                  onAskClick={handleFocusAsk}
-                />
-                <OrbitRightPanels
-                  score={live.score}
-                  overRuns={overRuns}
-                  nextOver={live.nextOver}
-                  momentum={live.momentum}
-                  leaderboard={live.leaderboard}
-                  feed={live.feed}
-                  onViewFeed={() => handleSelectSection("feed")}
-                  onViewStandings={() => handleSelectSection("standings")}
-                  onViewPredict={() => handleSelectSection("predict")}
-                />
-              </div>
+        <AnimatePresence mode="wait">
+          {view === "select" ? (
+            <motion.div
+              key="selector"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, scale: 0.985 }}
+              transition={{ duration: 0.28, ease: "easeOut" }}
+              className="relative z-10"
+            >
+              <MatchSelector
+                matches={allMatches}
+                loading={live.loadingMatch && allMatches.length === 0}
+                selectedIds={selectedIds}
+                theme={theme}
+                onThemeChange={setTheme}
+                onToggleSelect={handleToggleSelect}
+                onSelectAll={handleSelectAll}
+                onClearSelection={handleClearSelection}
+                onEnterMatches={handleEnterMatches}
+              />
+            </motion.div>
+          ) : (
+            <motion.div
+              key="arena"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.32, ease: "easeOut" }}
+              className="relative z-10"
+            >
+              <EventFlash flash={view === "arena" ? live.flash : null} />
 
-              <SummaryBanner summary={live.summary} />
+              <Topbar
+                activeSection={section}
+                onSelectSection={handleSelectSection}
+                connection={live.connection}
+                user={user}
+                theme={theme}
+                onThemeChange={setTheme}
+                onOpenAuth={handleOpenAuth}
+                onLogout={handleLogout}
+                onEnableAlerts={handleEnableAlerts}
+                alertsStatus={alertsStatus}
+                canSimulate={user?.role === "admin"}
+                onSimulate={handleSimulate}
+                onSearchClick={handleFocusAsk}
+                onOpenMatches={handleOpenMatches}
+              />
 
-              {/* Full interactive match essentials below the cosmic fold */}
-              <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-                <div className="flex flex-col gap-5">
-                  <PredictCard
-                    nextOver={live.nextOver}
-                    predictions={live.predictions}
-                    onLock={handleLockPrediction}
-                    onRequireAuth={handleOpenAuth}
-                    signedIn={user !== null}
-                  />
-                  <LeaderboardCard
-                    entries={live.leaderboard}
-                    error={live.boardError}
-                  />
-                </div>
-                <div className="flex flex-col gap-5">
-                  <AskCard
-                    signedIn={user !== null}
-                    onRequireAuth={handleOpenAuth}
-                    onUnauthorized={handleUnauthorized}
-                  />
+              <main className="mx-auto flex w-full max-w-[1440px] flex-col gap-6 px-3 pb-16 pt-2 sm:px-5 lg:px-7">
+                {/* Multi-match switcher strip when user selected multiple matches */}
+                {selectedMatches.length > 1 && (
+                  <div
+                    aria-label="Selected matches"
+                    className="flex items-center gap-2 overflow-x-auto rounded-2xl border border-line bg-surface/55 p-1.5 shadow-card backdrop-blur-xl thin-scroll"
+                  >
+                    <button
+                      type="button"
+                      onClick={handleOpenMatches}
+                      className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-line bg-surface-inset/70 px-3 py-1.5 text-xs font-medium text-ink-muted transition-colors hover:border-line-strong hover:text-ink"
+                    >
+                      <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                      All ({allMatches.length})
+                    </button>
+                    {selectedMatches.map((m) => {
+                      const active = m.id === activeMatchId;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => handleSwitchMatch(m.id)}
+                          aria-current={active ? "true" : undefined}
+                          className={cn(
+                            "relative inline-flex shrink-0 items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors",
+                            active
+                              ? "border-line-strong bg-surface-strong text-ink shadow-card"
+                              : "border-transparent text-ink-muted hover:border-line hover:text-ink",
+                          )}
+                        >
+                          <span className="truncate max-w-[160px]">{m.title}</span>
+                          {m.score && (
+                            <span className="tabular font-bold text-focus-text">
+                              {m.score.runs}/{m.score.wickets}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {section === "home" && (
+                  <>
+                    <div className="grid grid-cols-1 items-center gap-6 xl:min-h-[calc(100vh-5.75rem)] xl:grid-cols-[minmax(0,1fr)_332px]">
+                      <OrbitHero
+                        loading={live.loadingMatch}
+                        score={live.score}
+                        overNo={live.currentOverNo}
+                        overRuns={overRuns}
+                        legalInOver={legalInOver}
+                        nextOver={live.nextOver}
+                        connection={live.connection}
+                        lastBall={lastBall}
+                        teams={activeMatchMeta?.teams}
+                        venue={activeMatchMeta?.venue}
+                        onPredictClick={() => handleSelectSection("predict")}
+                        onAskClick={handleFocusAsk}
+                      />
+                      <OrbitRightPanels
+                        score={live.score}
+                        overRuns={overRuns}
+                        nextOver={live.nextOver}
+                        momentum={live.momentum}
+                        leaderboard={live.leaderboard}
+                        feed={live.feed}
+                        onViewFeed={() => handleSelectSection("feed")}
+                        onViewStandings={() => handleSelectSection("standings")}
+                        onViewPredict={() => handleSelectSection("predict")}
+                      />
+                    </div>
+
+                    <SummaryBanner summary={live.summary} />
+
+                    <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+                      <div className="flex flex-col gap-5">
+                        <PredictCard
+                          nextOver={live.nextOver}
+                          predictions={live.predictions}
+                          onLock={handleLockPrediction}
+                          onRequireAuth={handleOpenAuth}
+                          signedIn={user !== null}
+                        />
+                        <LeaderboardCard
+                          entries={live.leaderboard}
+                          error={live.boardError}
+                        />
+                      </div>
+                      <div className="flex flex-col gap-5">
+                        <AskCard
+                          matchId={activeMatchId}
+                          signedIn={user !== null}
+                          onRequireAuth={handleOpenAuth}
+                          onUnauthorized={handleUnauthorized}
+                        />
+                        <ChatCard
+                          matchId={activeMatchId}
+                          messages={live.chat}
+                          signedIn={user !== null}
+                          onRequireAuth={handleOpenAuth}
+                          onUnauthorized={handleUnauthorized}
+                        />
+                      </div>
+                    </div>
+                  </>
+                )}
+
+                {section === "feed" && (
+                  <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_332px]">
+                    <BallFeed feed={live.feed} />
+                    <OrbitRightPanels
+                      score={live.score}
+                      overRuns={overRuns}
+                      nextOver={live.nextOver}
+                      momentum={live.momentum}
+                      leaderboard={live.leaderboard}
+                      feed={live.feed}
+                      onViewFeed={() => handleSelectSection("feed")}
+                      onViewStandings={() => handleSelectSection("standings")}
+                      onViewPredict={() => handleSelectSection("predict")}
+                    />
+                  </div>
+                )}
+
+                {section === "predict" && (
+                  <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+                    <PredictCard
+                      nextOver={live.nextOver}
+                      predictions={live.predictions}
+                      onLock={handleLockPrediction}
+                      onRequireAuth={handleOpenAuth}
+                      signedIn={user !== null}
+                    />
+                    <LeaderboardCard
+                      entries={live.leaderboard}
+                      error={live.boardError}
+                    />
+                  </div>
+                )}
+
+                {section === "ask" && (
+                  <div className="flex flex-col gap-5">
+                    <AskCard
+                      matchId={activeMatchId}
+                      signedIn={user !== null}
+                      onRequireAuth={handleOpenAuth}
+                      onUnauthorized={handleUnauthorized}
+                    />
+                    <SummaryBanner summary={live.summary} />
+                  </div>
+                )}
+
+                {section === "chat" && (
                   <ChatCard
+                    matchId={activeMatchId}
                     messages={live.chat}
                     signedIn={user !== null}
                     onRequireAuth={handleOpenAuth}
                     onUnauthorized={handleUnauthorized}
                   />
-                </div>
-              </div>
-            </>
-          )}
+                )}
 
-          {section === "feed" && (
-            <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_332px]">
-              <BallFeed feed={live.feed} />
-              <OrbitRightPanels
-                score={live.score}
-                overRuns={overRuns}
-                nextOver={live.nextOver}
-                momentum={live.momentum}
-                leaderboard={live.leaderboard}
-                feed={live.feed}
-                onViewFeed={() => handleSelectSection("feed")}
-                onViewStandings={() => handleSelectSection("standings")}
-                onViewPredict={() => handleSelectSection("predict")}
-              />
-            </div>
+                {section === "standings" && (
+                  <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
+                    <LeaderboardCard
+                      entries={live.leaderboard}
+                      error={live.boardError}
+                    />
+                    <PredictCard
+                      nextOver={live.nextOver}
+                      predictions={live.predictions}
+                      onLock={handleLockPrediction}
+                      onRequireAuth={handleOpenAuth}
+                      signedIn={user !== null}
+                    />
+                  </div>
+                )}
+              </main>
+            </motion.div>
           )}
-
-          {section === "predict" && (
-            <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-              <PredictCard
-                nextOver={live.nextOver}
-                predictions={live.predictions}
-                onLock={handleLockPrediction}
-                onRequireAuth={handleOpenAuth}
-                signedIn={user !== null}
-              />
-              <LeaderboardCard
-                entries={live.leaderboard}
-                error={live.boardError}
-              />
-            </div>
-          )}
-
-          {section === "ask" && (
-            <div className="flex flex-col gap-5">
-              <AskCard
-                signedIn={user !== null}
-                onRequireAuth={handleOpenAuth}
-                onUnauthorized={handleUnauthorized}
-              />
-              <SummaryBanner summary={live.summary} />
-            </div>
-          )}
-
-          {section === "chat" && (
-            <ChatCard
-              messages={live.chat}
-              signedIn={user !== null}
-              onRequireAuth={handleOpenAuth}
-              onUnauthorized={handleUnauthorized}
-            />
-          )}
-
-          {section === "standings" && (
-            <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-2">
-              <LeaderboardCard
-                entries={live.leaderboard}
-                error={live.boardError}
-              />
-              <PredictCard
-                nextOver={live.nextOver}
-                predictions={live.predictions}
-                onLock={handleLockPrediction}
-                onRequireAuth={handleOpenAuth}
-                signedIn={user !== null}
-              />
-            </div>
-          )}
-        </main>
+        </AnimatePresence>
 
         <AuthDialog
           open={authOpen}

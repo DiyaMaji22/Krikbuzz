@@ -14,10 +14,10 @@ export const isInningsOver = ({ totalRuns, totalWickets, totalLegal, target }: I
 
 const count = (value: number, noun: string) => `${value} ${noun}${value === 1 ? "" : "s"}`;
 
-export function chaseStatus(state: InningsState): string | null {
+export function chaseStatus(state: InningsState, teams: readonly [string, string] = teamNames): string | null {
   const { totalRuns, totalWickets, totalLegal, target } = state;
   if (target === null) return null;
-  const [defending, chasing] = teamNames;
+  const [defending, chasing] = teams;
   if (totalRuns >= target) return `${chasing} won by ${count(MAX_WICKETS - totalWickets, "wicket")}`;
   if (!isInningsOver(state)) {
     return `${chasing} need ${count(target - totalRuns, "run")} from ${count(MAX_LEGAL_BALLS - totalLegal, "ball")}`;

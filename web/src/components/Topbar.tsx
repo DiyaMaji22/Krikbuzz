@@ -3,6 +3,7 @@ import {
   Activity,
   Bell,
   Home,
+  LayoutGrid,
   Loader2,
   LogOut,
   Menu,
@@ -35,6 +36,7 @@ export interface TopbarProps {
   canSimulate: boolean;
   onSimulate: () => Promise<void>;
   onSearchClick: () => void;
+  onOpenMatches?: () => void;
 }
 
 const TOP_NAV_ITEMS: readonly { id: NavSection; label: string }[] = [
@@ -113,6 +115,7 @@ export function Topbar({
   canSimulate,
   onSimulate,
   onSearchClick,
+  onOpenMatches,
 }: TopbarProps) {
   const reducedMotion = useReducedMotion();
   const [simulating, setSimulating] = useState(false);
@@ -323,6 +326,24 @@ export function Topbar({
               ⌘K
             </kbd>
           </button>
+
+          {/* Optional back to match selector */}
+          {onOpenMatches && (
+            <button
+              type="button"
+              onClick={onOpenMatches}
+              aria-label="Browse all matches"
+              title="All matches"
+              className={cn(
+                "hidden h-9 shrink-0 items-center gap-1.5 rounded-full border border-line bg-surface/55 px-3 text-xs font-medium text-ink-muted shadow-card backdrop-blur-xl transition-colors md:inline-flex",
+                "hover:border-line-strong hover:bg-surface-strong/80 hover:text-ink",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+              )}
+            >
+              <LayoutGrid className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Matches</span>
+            </button>
+          )}
 
           {/* Theme cycler */}
           <button
@@ -581,6 +602,23 @@ export function Topbar({
                 );
               })}
             </div>
+            {onOpenMatches && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenMatches();
+                }}
+                className={cn(
+                  "mt-2 flex w-full items-center gap-2 rounded-2xl border border-line-strong bg-brand-soft px-3 py-2.5 text-xs font-semibold text-ink transition-colors",
+                  "hover:bg-surface-strong",
+                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus",
+                )}
+              >
+                <LayoutGrid className="h-3.5 w-3.5 shrink-0 text-focus-text" aria-hidden="true" />
+                <span>Switch / Browse all matches</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {

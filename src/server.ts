@@ -5,14 +5,14 @@ import { DUMMY_HASH, hashPassword, hashPasswordAsync, issueToken, requireRole, U
 import { Ball, ballsSince, db, lastBall, scoreAt, transaction } from "./db";
 import { createHub } from "./hub";
 import { classify, isAllowed, isLlmConfigured } from "./llm";
+import { DEFAULT_MATCH_ID, getMatch, MATCH_BY_ID, MATCHES, type MatchMeta } from "./matches";
 import { leaderboard, nextOver, predictionsBy } from "./predictions";
 import { notifyWicket, pushKey, subscribe } from "./push";
 import { createRateLimiter } from "./rateLimit";
-import { bucketLabels, MAX_LEGAL_BALLS, teamNames } from "./scoring";
+import { bucketLabels, MAX_LEGAL_BALLS } from "./scoring";
 import { createSimulator } from "./sim";
 import { answer, currentPlayers, latestSummary } from "./stats";
 
-const MATCH = "demo";
 class HttpError extends Error { constructor(readonly status: number, message: string) { super(message); } }
 
 function text(value: unknown, field: string, max: number): string {
@@ -44,24 +44,56 @@ app.use((_req, res, next) => {
   next();
 });
 export const server = createServer(app);
-const ballMessage = (type: "ball" | "commentary", ball: Ball, next = nextOver(MATCH)) =>
-  ({ type, ...ball, score: scoreAt(ball), nextOver: next });
+const ballMessage = (type: "ball" | "commentary", ball: Ball, meta: MatchMeta, next = nextOver(meta.id)) =>
+  ({ type, ...ball, score: scoreAt(ball, meta.teams), nextOver: next });
 const simulating = process.env.SIMULATOR !== "off";
-const { broadcast, close: closeHub, hasViewers } = createHub(server, MATCH, (since) => {
-  const next = nextOver(MATCH);
-  const summary = latestSummary(MATCH);
-  return [
-  ...ballsSince(MATCH, sequence(since ?? undefined)).map((ball) => ballMessage("ball", ball, next)),
-  ...db.prepare("SELECT name,text FROM chat WHERE matchId=? ORDER BY id DESC LIMIT 20").all(MATCH)
-    .reverse().map((message) => ({ type: "chat", ...message })),
-  ...(summary ? [summary] : []),
-  ];
-}, () => lastBall(MATCH)?.seq ?? 0);
-export const bowl = createSimulator(MATCH, (event) => {
-  if (event.type === "summary") return broadcast(event);
-  broadcast(ballMessage(event.type, event.ball));
-  if (event.type === "ball" && event.ball.wicket) notifyWicket(`${event.ball.batter} is out, bowled by ${event.ball.bowler}`);
-}, hasViewers);
+const { broadcast, close: closeHub, hasViewers } = createHub(server, (matchId) => {
+  const meta = getMatch(matchId);
+  if (!meta) return null;
+  return {
+    backlog: (since) => {
+      const next = nextOver(matchId);
+      const summary = latestSummary(matchId);
+      return [
+        ...ballsSince(matchId, sequence(since ?? undefined)).map((ball) => ballMessage("ball", ball, meta, next)),
+        ...db.prepare("SELECT name,text FROM chat WHERE matchId=? ORDER BY id DESC LIMIT 20").all(matchId)
+          .reverse().map((message) => ({ type: "chat", ...message })),
+        ...(summary ? [summary] : []),
+      ];
+    },
+    maxSeq: () => lastBall(matchId)?.seq ?? 0,
+  };
+});
+const seeding = new Set<string>();
+const seededMaxSeq = new Map<string, number>();
+const simulators = new Map<string, () => Ball>();
+for (const meta of MATCHES) {
+  simulators.set(
+    meta.id,
+    createSimulator(
+      meta.id,
+      (event) => {
+        const maxSeed = seededMaxSeq.get(meta.id) ?? 0;
+        if (event.type === "summary") {
+          if (!seeding.has(meta.id) && (lastBall(meta.id)?.seq ?? 0) > maxSeed) {
+            broadcast(meta.id, event);
+          }
+          return;
+        }
+        if (seeding.has(meta.id) || event.ball.seq <= maxSeed) return;
+        broadcast(meta.id, ballMessage(event.type, event.ball, meta));
+        if (event.type === "ball" && event.ball.wicket) {
+          notifyWicket(`${event.ball.batter} is out, bowled by ${event.ball.bowler}`);
+        }
+      },
+      () => !seeding.has(meta.id) && hasViewers(meta.id),
+      Math.random,
+      meta.players,
+      meta.teams,
+    ),
+  );
+}
+export const bowl = simulators.get(DEFAULT_MATCH_ID)!;
 
 const signupLimit = createRateLimiter(10, 60_000);
 const loginIpLimit = createRateLimiter(30, 60_000);
@@ -110,13 +142,36 @@ app.post("/api/auth/login", async (req, res) => {
 });
 
 app.get("/api/matches", (_req, res) => {
-  const ball = lastBall(MATCH);
-  res.json({ matches: [{ id: MATCH, title: teamNames.join(" v "), status: "live",
-    lastSeq: ball?.seq ?? 0, score: ball ? scoreAt(ball) : null, nextOver: nextOver(MATCH) }] });
+  res.json({
+    matches: MATCHES.map((meta) => {
+      const ball = lastBall(meta.id);
+      return {
+        id: meta.id,
+        title: meta.title,
+        teams: meta.teams,
+        venue: meta.venue,
+        category: meta.category,
+        status: "live",
+        lastSeq: ball?.seq ?? 0,
+        score: ball ? scoreAt(ball, meta.teams) : null,
+        nextOver: nextOver(meta.id),
+      };
+    }),
+  });
 });
-app.param("id", (_req, _res, next, id) => next(id === MATCH ? undefined : new HttpError(404, "Match not found")));
-app.get("/api/matches/:id/balls", (req, res) => { res.json({ balls: ballsSince(MATCH, sequence(req.query.since)) }); });
-app.get("/api/matches/:id/leaderboard", (_req, res) => { res.json({ leaderboard: leaderboard(MATCH) }); });
+app.param("id", (_req, res, next, id) => {
+  const meta = MATCH_BY_ID.get(id);
+  if (!meta) return next(new HttpError(404, "Match not found"));
+  res.locals.matchId = meta.id;
+  res.locals.match = meta;
+  next();
+});
+app.get("/api/matches/:id/balls", (req, res) => {
+  res.json({ balls: ballsSince(res.locals.matchId as string, sequence(req.query.since)) });
+});
+app.get("/api/matches/:id/leaderboard", (_req, res) => {
+  res.json({ leaderboard: leaderboard(res.locals.matchId as string) });
+});
 
 const fan = requireRole("fan", "admin");
 
@@ -127,13 +182,14 @@ app.post("/api/matches/:id/predictions", fan, (req, res) => {
     throw new HttpError(400, "Invalid prediction");
   }
   const userId = (res.locals.user as User).id;
+  const matchId = res.locals.matchId as string;
   transaction(() => {
-    const next = nextOver(MATCH);
+    const next = nextOver(matchId);
     if (!next || innings !== next.innings || over !== next.over) {
       throw new HttpError(409, "Predictions are open for the next over only");
     }
     const result = db.prepare("INSERT OR IGNORE INTO predictions(userId,matchId,cycle,innings,overNo,bucket) VALUES(?,?,?,?,?,?)")
-      .run(userId, MATCH, next.cycle, innings, over, index);
+      .run(userId, matchId, next.cycle, innings, over, index);
     if (!result.changes) throw new HttpError(409, "You already predicted this over");
   });
   res.status(201).json({ innings, over, bucket });
@@ -141,6 +197,7 @@ app.post("/api/matches/:id/predictions", fan, (req, res) => {
 
 app.post("/api/matches/:id/chat", fan, async (req, res) => {
   const user = res.locals.user as User;
+  const matchId = res.locals.matchId as string;
   const message = text(req.body?.text, "message", 300);
   if (!chatLimit(String(user.id))) throw new HttpError(429, "Wait a few seconds before sending more");
   // Fail closed: unmoderated text is never published
@@ -149,24 +206,25 @@ app.post("/api/matches/:id/chat", fan, async (req, res) => {
     throw new HttpError(503, "Chat moderation is unavailable, try again");
   });
   if (!allowed) throw new HttpError(422, "Message blocked by moderation");
-  db.prepare("INSERT INTO chat(matchId,name,text) VALUES(?,?,?)").run(MATCH, user.name, message);
-  broadcast({ type: "chat", name: user.name, text: message });
+  db.prepare("INSERT INTO chat(matchId,name,text) VALUES(?,?,?)").run(matchId, user.name, message);
+  broadcast(matchId, { type: "chat", name: user.name, text: message });
   res.status(201).json({ ok: true, mode: isLlmConfigured() ? "llm" : "rules" });
 });
 
 app.post("/api/matches/:id/ask", fan, async (req, res) => {
+  const meta = res.locals.match as MatchMeta;
   const question = text(req.body?.question, "question", 200);
   if (!askLimit(String((res.locals.user as User).id))) throw new HttpError(429, "Wait a few seconds before asking again");
-  const intent = await classify(question, currentPlayers(MATCH)).catch((error: unknown) => {
+  const intent = await classify(question, currentPlayers(meta.id)).catch((error: unknown) => {
     console.error("ask:", error);
     throw new HttpError(503, "Ask is unavailable, try again");
   });
-  res.json({ answer: answer(MATCH, intent, question), mode: isLlmConfigured() ? "llm" : "rules" });
+  res.json({ answer: answer(meta.id, intent, question, meta.teams), mode: isLlmConfigured() ? "llm" : "rules" });
 });
 
 app.get("/api/matches/:id/predictions/me", fan, (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  res.json({ predictions: predictionsBy((res.locals.user as User).id, MATCH) });
+  res.json({ predictions: predictionsBy((res.locals.user as User).id, res.locals.matchId as string) });
 });
 app.get("/api/push/key", (_req, res) => { res.json({ key: pushKey }); });
 app.post("/api/push/subscribe", fan, (req, res) => {
@@ -175,7 +233,7 @@ app.post("/api/push/subscribe", fan, (req, res) => {
 });
 app.post("/api/matches/:id/simulate", requireRole("admin"), (_req, res) => {
   if (!simulating) throw new HttpError(409, "Simulator runs on the primary instance");
-  res.json({ ball: bowl() });
+  res.json({ ball: simulators.get(res.locals.matchId as string)!() });
 });
 
 const onError: ErrorRequestHandler = (error: Error & { status?: number }, _req, res, _next) => {
@@ -191,9 +249,45 @@ if (require.main === module) {
     db.prepare("INSERT OR IGNORE INTO users(email,name,hash,role) VALUES(?,'Admin',?,'admin')")
       .run(ADMIN_EMAIL.trim().toLowerCase(), hashPassword(ADMIN_PASSWORD));
   }
-  const timer = simulating
-    ? setInterval(() => { try { bowl(); } catch (error) { console.error("simulator:", error); } }, 2500)
-    : undefined;
+  if (simulating) {
+    for (const meta of MATCHES) {
+      if (meta.seedBalls <= 0 || lastBall(meta.id)) continue;
+      seeding.add(meta.id);
+      let last: Ball | undefined;
+      try {
+        const bowlMatch = simulators.get(meta.id)!;
+        for (let i = 0; i < meta.seedBalls; i++) last = bowlMatch();
+      } catch (error) {
+        console.error(`seed ${meta.id}:`, error);
+      } finally {
+        if (last) seededMaxSeq.set(meta.id, last.seq);
+        seeding.delete(meta.id);
+      }
+    }
+  }
+  const otherMatches = MATCHES.filter((m) => m.id !== DEFAULT_MATCH_ID);
+  let idleCursor = 0;
+  const tick = () => {
+    const toTick = new Set<string>([DEFAULT_MATCH_ID]);
+    const idle: string[] = [];
+    for (const meta of otherMatches) {
+      if (hasViewers(meta.id)) toTick.add(meta.id);
+      else idle.push(meta.id);
+    }
+    if (idle.length > 0) {
+      const count = Math.min(3, idle.length);
+      for (let i = 0; i < count; i++) toTick.add(idle[(idleCursor + i) % idle.length]);
+      idleCursor = (idleCursor + count) % idle.length;
+    }
+    for (const matchId of toTick) {
+      try {
+        simulators.get(matchId)!();
+      } catch (error) {
+        console.error(`simulator ${matchId}:`, error);
+      }
+    }
+  };
+  const timer = simulating ? setInterval(tick, 2500) : undefined;
   let shuttingDown = false;
   const shutdown = async () => {
     if (shuttingDown) return;

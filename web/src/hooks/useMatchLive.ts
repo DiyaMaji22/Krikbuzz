@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, getToken } from "../lib/api";
-import { MATCH_ID, MOMENTUM_SLOTS, outcomeOf } from "../lib/utils";
+import { MOMENTUM_SLOTS, outcomeOf } from "../lib/utils";
 import type {
   BallMessage,
   ChatMessage,
@@ -31,14 +31,23 @@ const FLASH_LABELS = {
   wicket: "WICKET!",
 } as const;
 
-export function useMatchLive(options: {
+export interface UseMatchLiveOptions {
+  matchId: string;
   onUnauthorized: () => void;
   userId: number | null;
-}) {
+  teams?: [string, string];
+}
+
+export function useMatchLive(options: UseMatchLiveOptions) {
+  const { matchId, userId } = options;
+
   const [loadingMatch, setLoadingMatch] = useState(true);
   const [connection, setConnection] = useState<ConnectionState>(() =>
-    typeof navigator !== "undefined" && !navigator.onLine ? "offline" : "connecting",
+    typeof navigator !== "undefined" && !navigator.onLine
+      ? "offline"
+      : "connecting",
   );
+  const [allMatches, setAllMatches] = useState<Match[]>([]);
   const [score, setScore] = useState<Score | null>(null);
   const [nextOver, setNextOver] = useState<Over | null>(null);
   const [currentOverNo, setCurrentOverNo] = useState<number>(0);
@@ -52,6 +61,8 @@ export function useMatchLive(options: {
   const [boardError, setBoardError] = useState<string | null>(null);
   const [predictions, setPredictions] = useState<Prediction[]>([]);
 
+  const activeMatchIdRef = useRef(matchId);
+  const epochRef = useRef(0);
   const lastSeqRef = useRef(0);
   const flashAfterSeqRef = useRef(Number.POSITIVE_INFINITY);
   const currentOverKeyRef = useRef("");
@@ -65,10 +76,10 @@ export function useMatchLive(options: {
   const reconnectRef = useRef<(() => void) | null>(null);
   const mountedRef = useRef(true);
   const onUnauthorizedRef = useRef(options.onUnauthorized);
-  const userIdRef = useRef(options.userId);
+  const userIdRef = useRef(userId);
 
   onUnauthorizedRef.current = options.onUnauthorized;
-  userIdRef.current = options.userId;
+  userIdRef.current = userId;
 
   const clearPredictions = useCallback(() => {
     setPredictions([]);
@@ -103,13 +114,15 @@ export function useMatchLive(options: {
 
   const syncMatchSnapshot = useCallback(
     async (
-      isCancelled: () => boolean = () => !mountedRef.current,
+      targetMatchId: string,
+      isCancelled: () => boolean,
       isInitial = false,
     ) => {
       try {
         const { matches } = await api<{ matches: Match[] }>("/matches");
         if (isCancelled()) return;
-        const match = matches.find((m) => m.id === MATCH_ID) ?? matches[0];
+        setAllMatches(matches);
+        const match = matches.find((m) => m.id === targetMatchId);
         if (!match) return;
         if (match.lastSeq < lastSeqRef.current) {
           resetMatchState(match);
@@ -125,7 +138,9 @@ export function useMatchLive(options: {
           }
         }
       } catch (error) {
-        console.error(isInitial ? "initial match fetch:" : "matches:", error);
+        if (!isCancelled()) {
+          console.error(isInitial ? "initial match fetch:" : "matches:", error);
+        }
       }
     },
     [resetMatchState],
@@ -133,43 +148,61 @@ export function useMatchLive(options: {
 
   const refreshMine = useCallback(async () => {
     const requestUserId = userIdRef.current;
+    const requestMatchId = activeMatchIdRef.current;
+    const requestEpoch = epochRef.current;
     if (requestUserId === null || !getToken()) return;
     try {
       const { predictions: rows } = await api<{ predictions: Prediction[] }>(
-        `/matches/${MATCH_ID}/predictions/me`,
+        `/matches/${encodeURIComponent(requestMatchId)}/predictions/me`,
         undefined,
         () => onUnauthorizedRef.current(),
       );
-      if (mountedRef.current && userIdRef.current === requestUserId) {
+      if (
+        mountedRef.current &&
+        epochRef.current === requestEpoch &&
+        activeMatchIdRef.current === requestMatchId &&
+        userIdRef.current === requestUserId
+      ) {
         setPredictions(rows);
       }
     } catch (error) {
-      console.error("predictions:", error);
+      if (epochRef.current === requestEpoch) {
+        console.error("predictions:", error);
+      }
     }
   }, []);
 
   const refreshBoard = useCallback(async () => {
+    const requestMatchId = activeMatchIdRef.current;
+    const requestEpoch = epochRef.current;
+    const isCancelled = () =>
+      !mountedRef.current ||
+      epochRef.current !== requestEpoch ||
+      activeMatchIdRef.current !== requestMatchId;
+
     if (userIdRef.current !== null) {
       void refreshMine();
     }
 
     const fetchLeaderboard = (async () => {
       try {
-        const { leaderboard: rows } = await api<{ leaderboard: LeaderboardEntry[] }>(
-          `/matches/${MATCH_ID}/leaderboard`,
-        );
-        if (!mountedRef.current) return;
+        const { leaderboard: rows } = await api<{
+          leaderboard: LeaderboardEntry[];
+        }>(`/matches/${encodeURIComponent(requestMatchId)}/leaderboard`);
+        if (isCancelled()) return;
         setLeaderboard(rows);
         setBoardError(null);
       } catch (error) {
+        if (isCancelled()) return;
         console.error("leaderboard:", error);
-        if (mountedRef.current) {
-          setBoardError("Leaderboard unavailable");
-        }
+        setBoardError("Leaderboard unavailable");
       }
     })();
 
-    await Promise.all([syncMatchSnapshot(), fetchLeaderboard]);
+    await Promise.all([
+      syncMatchSnapshot(requestMatchId, isCancelled, false),
+      fetchLeaderboard,
+    ]);
   }, [refreshMine, syncMatchSnapshot]);
 
   const handleBallMessage = useCallback(
@@ -259,7 +292,10 @@ export function useMatchLive(options: {
       setScore(message.score);
       setNextOver(message.nextOver);
 
-      if (isLiveBall && (kind === "four" || kind === "six" || kind === "wicket")) {
+      if (
+        isLiveBall &&
+        (kind === "four" || kind === "six" || kind === "wicket")
+      ) {
         clearFlashTimer();
         flashCounterRef.current += 1;
         setFlash({
@@ -279,6 +315,9 @@ export function useMatchLive(options: {
   useEffect(() => {
     let cancelled = false;
     mountedRef.current = true;
+    activeMatchIdRef.current = matchId;
+    epochRef.current += 1;
+    const effectEpoch = epochRef.current;
 
     const clearReconnectTimer = () => {
       if (reconnectTimerRef.current !== undefined) {
@@ -298,8 +337,38 @@ export function useMatchLive(options: {
       socket.close();
     };
 
+    // Reset all per-match live state and refs immediately on match switch.
+    clearReconnectTimer();
+    clearFlashTimer();
+    closeSocket();
+    lastSeqRef.current = 0;
+    flashAfterSeqRef.current = Number.POSITIVE_INFINITY;
+    currentOverKeyRef.current = "";
+    currentInningsKeyRef.current = "";
+    retryDelayRef.current = INITIAL_RETRY_MS;
+    setLoadingMatch(true);
+    setConnection(
+      typeof navigator !== "undefined" && !navigator.onLine
+        ? "offline"
+        : "connecting",
+    );
+    setFeed([]);
+    setOverBalls([]);
+    setCurrentOverNo(0);
+    setMomentum([]);
+    setChat([]);
+    setSummary(null);
+    setFlash(null);
+    setScore(null);
+    setNextOver(null);
+    setLeaderboard([]);
+    setBoardError(null);
+    setPredictions([]);
+
+    const isStale = () => cancelled || epochRef.current !== effectEpoch;
+
     const scheduleReconnect = () => {
-      if (cancelled) return;
+      if (isStale()) return;
       clearReconnectTimer();
       if (!navigator.onLine) {
         setConnection("offline");
@@ -315,7 +384,7 @@ export function useMatchLive(options: {
     };
 
     const connect = () => {
-      if (cancelled) return;
+      if (isStale()) return;
       clearReconnectTimer();
       closeSocket();
       if (!navigator.onLine) {
@@ -326,19 +395,19 @@ export function useMatchLive(options: {
       const scheme = location.protocol === "https:" ? "wss" : "ws";
       const since = Math.max(0, lastSeqRef.current - 6);
       const socket = new WebSocket(
-        `${scheme}://${location.host}/ws?matchId=${MATCH_ID}&since=${since}`,
+        `${scheme}://${location.host}/ws?matchId=${encodeURIComponent(matchId)}&since=${since}`,
       );
       socketRef.current = socket;
 
       socket.onopen = () => {
-        if (cancelled || socketRef.current !== socket) return;
+        if (isStale() || socketRef.current !== socket) return;
         retryDelayRef.current = INITIAL_RETRY_MS;
         setConnection("live");
         setChat([]);
       };
 
       socket.onmessage = (event: MessageEvent<string>) => {
-        if (cancelled || socketRef.current !== socket) return;
+        if (isStale() || socketRef.current !== socket) return;
         let message: WsMessage;
         try {
           message = JSON.parse(event.data) as WsMessage;
@@ -371,7 +440,7 @@ export function useMatchLive(options: {
         if (socketRef.current === socket) {
           socketRef.current = null;
         }
-        if (!cancelled) {
+        if (!isStale()) {
           scheduleReconnect();
         }
       };
@@ -382,7 +451,7 @@ export function useMatchLive(options: {
     };
 
     const onOnline = () => {
-      if (cancelled) return;
+      if (isStale()) return;
       retryDelayRef.current = INITIAL_RETRY_MS;
       clearReconnectTimer();
       const active = socketRef.current;
@@ -393,14 +462,14 @@ export function useMatchLive(options: {
     };
 
     const onOffline = () => {
-      if (cancelled) return;
+      if (isStale()) return;
       clearReconnectTimer();
       closeSocket();
       setConnection("offline");
     };
 
     const onVisibilityChange = () => {
-      if (!document.hidden && !cancelled) {
+      if (!document.hidden && !isStale()) {
         void refreshBoard();
       }
     };
@@ -411,14 +480,14 @@ export function useMatchLive(options: {
 
     const start = async () => {
       try {
-        await syncMatchSnapshot(() => cancelled, true);
+        await syncMatchSnapshot(matchId, isStale, true);
       } finally {
-        if (!cancelled) {
+        if (!isStale()) {
           setLoadingMatch(false);
         }
       }
 
-      if (cancelled) return;
+      if (isStale()) return;
       reconnectRef.current = connect;
       connect();
       void refreshBoard();
@@ -426,7 +495,7 @@ export function useMatchLive(options: {
 
     void start();
     const pollTimer = window.setInterval(() => {
-      if (!document.hidden) {
+      if (!document.hidden && !isStale()) {
         void refreshBoard();
       }
     }, POLL_INTERVAL_MS);
@@ -443,20 +512,27 @@ export function useMatchLive(options: {
       document.removeEventListener("visibilitychange", onVisibilityChange);
       closeSocket();
     };
-  }, [clearFlashTimer, handleBallMessage, refreshBoard, syncMatchSnapshot]);
+  }, [
+    matchId,
+    clearFlashTimer,
+    handleBallMessage,
+    refreshBoard,
+    syncMatchSnapshot,
+  ]);
 
   useEffect(() => {
-    if (options.userId === null) {
+    if (userId === null) {
       setPredictions([]);
     } else {
       void refreshMine();
     }
-  }, [options.userId, refreshMine]);
+  }, [userId, matchId, refreshMine]);
 
   return useMemo(
     () => ({
       loadingMatch,
       connection,
+      allMatches,
       score,
       nextOver,
       currentOverNo,
@@ -476,6 +552,7 @@ export function useMatchLive(options: {
     [
       loadingMatch,
       connection,
+      allMatches,
       score,
       nextOver,
       currentOverNo,

@@ -7,6 +7,7 @@ import { MATCH_ID } from "../lib/utils";
 import { Avatar, Badge, Button, Card, EmptyState, Input, SectionHeader, StatusNote } from "./ui/primitives";
 
 export interface ChatCardProps {
+  matchId?: string;
   messages: ChatMessage[];
   signedIn: boolean;
   onRequireAuth: () => void;
@@ -14,6 +15,7 @@ export interface ChatCardProps {
 }
 
 export function ChatCard({
+  matchId = MATCH_ID,
   messages,
   signedIn,
   onRequireAuth,
@@ -45,7 +47,7 @@ export function ChatCard({
 
     try {
       await api<{ ok: boolean }>(
-        `/matches/${MATCH_ID}/chat`,
+        `/matches/${encodeURIComponent(matchId)}/chat`,
         { text: trimmed },
         onUnauthorized,
       );

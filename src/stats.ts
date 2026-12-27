@@ -52,13 +52,13 @@ export function currentPlayers(matchId: string): string[] {
   return [...new Set(rows.flatMap((r) => [r.batter, r.bowler]))];
 }
 
-export function answer(matchId: string, intent: Intent, question: string): string {
+export function answer(matchId: string, intent: Intent, question: string, teamLabels?: readonly [string, string]): string {
   const refusal = "I can't answer that from the current innings data.";
   const latest = lastBall(matchId);
   if (!latest || intent === "unknown") return refusal;
   switch (intent) {
     case "score": {
-      const score = scoreAt(latest);
+      const score = scoreAt(latest, teamLabels);
       return `${score.runs}/${score.wickets} after ${score.overs} overs, run rate ${score.runRate}.${score.status ? ` ${score.status}.` : ""}`;
     }
     case "run_rate":
@@ -87,7 +87,7 @@ export function latestSummary(matchId: string) {
   return row && (JSON.parse(row.data) as { type: string; headline: string; highlights: string[] });
 }
 
-export async function summarize(last: Ball, useLlm = true): Promise<{ headline: string; highlights: string[]; applied: boolean }> {
+export async function summarize(last: Ball, useLlm = true, teamLabels?: readonly [string, string]): Promise<{ headline: string; highlights: string[]; applied: boolean }> {
   const best = db.prepare(`SELECT overNo, SUM(runs) runs FROM balls WHERE ${inningsFilter}
     GROUP BY overNo ORDER BY runs DESC, overNo ASC LIMIT 1`).get(...keyOf(last)) as unknown as { overNo: number; runs: number };
   const highlights = [
@@ -101,7 +101,7 @@ export async function summarize(last: Ball, useLlm = true): Promise<{ headline: 
     ? await writeLine("Write one short headline for this cricket innings. No digits or numbers.",
       highlights.join("; "), fallbackHeadline)
     : fallbackHeadline;
-  const { status } = scoreAt(last);
+  const { status } = scoreAt(last, teamLabels);
   const headline = status ? `${status}. ${line}` : line;
   if (isStale()) return { headline, highlights, applied: false };
   lastSummarySeq.set(last.matchId, last.seq);

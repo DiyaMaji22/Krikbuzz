@@ -43,8 +43,8 @@ export const ballsSince = (matchId: string, since: number, limit?: number) =>
 export const lastBall = (matchId: string) =>
   db.prepare(`${select} ORDER BY seq DESC LIMIT 1`).get(matchId) as unknown as Ball | undefined;
 
-export const scoreAt = (ball: Ball) => ({
-  innings: ball.innings, target: ball.target, status: chaseStatus(ball), runs: ball.totalRuns, wickets: ball.totalWickets,
+export const scoreAt = (ball: Ball, teams?: readonly [string, string]) => ({
+  innings: ball.innings, target: ball.target, status: chaseStatus(ball, teams), runs: ball.totalRuns, wickets: ball.totalWickets,
   overs: `${Math.floor(ball.totalLegal / 6)}.${ball.totalLegal % 6}`,
   runRate: ball.totalLegal ? Number(((ball.totalRuns * 6) / ball.totalLegal).toFixed(2)) : 0,
 });
