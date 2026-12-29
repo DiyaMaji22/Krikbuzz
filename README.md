@@ -173,5 +173,7 @@ Additional routes:
 
 ## License
 
-Copyright © 2026 Diya Maji. **All Rights Reserved.** See [LICENSE](LICENSE) for details — no permission is granted to use, copy, modify, distribute, or deploy this project without prior written permission.
+Licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE) — personal, educational, and other noncommercial use, modification, and redistribution are permitted with attribution, while commercial use requires prior permission from the author. See [NOTICE](NOTICE) for required attribution.
+
+Required Notice: Copyright (c) 2026 Diya Maji (https://github.com/DiyaMaji22/Krikbuzz)
 
