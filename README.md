@@ -170,3 +170,8 @@ Additional routes:
 - **Reconnecting fan replay:** See sequence diagram in [ARCHITECTURE.md](ARCHITECTURE.md#reconnect--replay-flow) — synchronous SQLite replay + `replayedSeq` registration eliminates missed/duplicate balls even across Redis pub/sub.
 - **Preventing hallucinated stats:** Intent-only LLM classification + SQLite template formatting + digit/number-word rejection on commentary/headlines.
 - **100,000-fan bottleneck:** See [ARCHITECTURE.md](ARCHITECTURE.md#what-breaks-first-at-100000-fans) — socket/fan-out limits, SQLite writer contention, per-instance rate limiters, and LLM quota limits.
+
+## License
+
+Copyright © 2026 Diya Maji. **All Rights Reserved.** See [LICENSE](LICENSE) for details — no permission is granted to use, copy, modify, distribute, or deploy this project without prior written permission.
+
