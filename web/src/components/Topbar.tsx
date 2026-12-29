@@ -143,7 +143,7 @@ export function Topbar({
 
   const currentIdx = THEME_ORDER.indexOf(theme);
   const nextTheme =
-    THEME_ORDER[(currentIdx + 1) % THEME_ORDER.length] ?? "obsidian-silver";
+    THEME_ORDER[(currentIdx + 1) % THEME_ORDER.length] ?? "alabaster-silver";
 
   const showPopover = alertsStatus !== null && dismissedSeq !== alertSeq;
 

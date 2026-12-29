@@ -2,10 +2,9 @@
 
 /* ═══════════════════════════════════════════════════════════════════════
    SWAPPABLE THEMES — change <html data-theme="..."> to flip the whole UI.
-   Themes: "obsidian-silver" (default), "alabaster-silver".
+   Themes: "alabaster-silver" (default), "obsidian-silver".
    ═══════════════════════════════════════════════════════════════════════ */
 
-:root,
 [data-theme="obsidian-silver"] {
   color-scheme: dark;
   --t-canvas: #020305;
@@ -59,6 +58,7 @@
   --t-glow-wicket: 0 0 26px rgba(255, 255, 255, 0.2);
 }
 
+:root,
 [data-theme="alabaster-silver"] {
   color-scheme: light;
   --t-canvas: #dff2fc;

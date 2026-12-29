@@ -59,7 +59,7 @@ class BgErrorBoundary extends Component<
 const THEME_STORAGE_KEY = "krikbuzz-theme";
 const SELECTED_MATCHES_KEY = "krikbuzz-selected-matches";
 const VALID_THEMES: ReadonlySet<ThemeId> = new Set<ThemeId>(THEME_ORDER);
-const DEFAULT_THEME: ThemeId = "obsidian-silver";
+const DEFAULT_THEME: ThemeId = "alabaster-silver";
 const SW_READY_TIMEOUT_MS = 5000;
 
 type AppView = "select" | "loading" | "arena";
